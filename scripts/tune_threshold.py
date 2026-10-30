@@ -33,6 +33,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import sys
@@ -50,7 +51,12 @@ from cost_optimizer.router import (  # noqa: E402
     EscalationSignal,
     UncertaintyRouter,
 )
-from scripts._io import artifact_path, atomic_write_text, resolve_out_stem  # noqa: E402
+from scripts._io import (  # noqa: E402
+    artifact_path,
+    atomic_write_text,
+    check_writable,
+    resolve_out_stem,
+)
 
 #: The two models `sweep` routes between. Named once so the router and the
 #: dollar defaults below cannot price a different pair than the one they route.
@@ -398,6 +404,17 @@ def _distinct_labels(values: list[float], *, places: int = _LABEL_PLACES) -> lis
     return [f"t={v!r}" for v in values]
 
 
+def _plot_available() -> bool:
+    """Whether `_try_save_plot` will write the `.png` rather than skip it.
+
+    The pre-flight in `main` (#381) checks the `.png` only when it will be
+    written: with matplotlib absent the plot is skipped and an existing
+    read-only `.png` is left alone, as it always was, so refusing it would
+    fail a run that writes nothing there.
+    """
+    return importlib.util.find_spec("matplotlib") is not None
+
+
 def _try_save_plot(rows: list[ThresholdSweepRow], out_png: Path) -> bool:
     try:
         import matplotlib
@@ -583,17 +600,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::{e}", file=sys.stderr)
         return 2
 
+    # Appended, not substituted (#231, D-023): `with_suffix` would turn
+    # `--out docs/threshold_demo.v2` into `docs/threshold_demo.json`.
+    out_json = artifact_path(out_stem, ".json")
+    out_png = artifact_path(out_stem, ".png")
+    # Both outputs are checked before the sweep runs and before either is
+    # written (#381). The `.json` is written first, so a refused `.png` (a
+    # read-only file, a directory at that path) used to exit 2 with the `.json`
+    # already rewritten: the pair on disk came from two different sweeps.
+    try:
+        check_writable(out_json)
+    except OSError as e:
+        print(f"::error::could not write sweep artifacts: {e}", file=sys.stderr)
+        return 2
+    if _plot_available():
+        try:
+            check_writable(out_png)
+        except OSError as e:
+            print(f"::error::could not write sweep plot: {e}", file=sys.stderr)
+            return 2
+
     rows = sweep(
         _build_sample_items(),
         thresholds,
         cheap_dollars=args.cheap_dollars,
         strong_dollars=args.strong_dollars,
     )
-
-    # Appended, not substituted (#231, D-023): `with_suffix` would turn
-    # `--out docs/threshold_demo.v2` into `docs/threshold_demo.json`.
-    out_json = artifact_path(out_stem, ".json")
-    out_png = artifact_path(out_stem, ".png")
     payload = {
         "mode": "dry",
         "cheap_dollars_per_request": args.cheap_dollars,

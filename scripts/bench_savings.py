@@ -73,7 +73,12 @@ from cost_optimizer.semantic_cache import (  # noqa: E402
     InMemoryStorage,
     SemanticCache,
 )
-from scripts._io import artifact_path, atomic_write_text, resolve_out_stem  # noqa: E402
+from scripts._io import (  # noqa: E402
+    artifact_path,
+    atomic_write_text,
+    check_writable,
+    resolve_out_stem,
+)
 
 # ----------------------------------------------------------------------
 # Workload generation (deterministic)
@@ -1061,7 +1066,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::{e}", file=sys.stderr)
         return 2
 
-    payload = run_bench(n=args.n, seed=args.seed)
     # All three names from one stem through one helper (#231, D-023): the
     # two siblings used `with_suffix`, which eats a dot that belongs to the
     # stem, and so overwrote the canonical `docs/savings.{json,md}` for
@@ -1083,6 +1087,18 @@ def main(argv: list[str] | None = None) -> int:
     # prevent. This yields `docs/savings_workload.json` byte-identically for
     # the documented invocation, so the committed artifact is untouched.
     out_workload = artifact_path(out_stem, WORKLOAD_SUFFIX)
+    # Every output is checked before the bench runs and before any is written
+    # (#381). They are written one after another, so a refused `.md` (read-only
+    # since #377, or a directory at that path) used to exit 2 with `.json`
+    # already rewritten: the pair on disk came from two different runs.
+    try:
+        for out in (out_json, out_md, out_workload):
+            check_writable(out)
+    except OSError as e:
+        print(f"::error::could not write bench artifacts: {e}", file=sys.stderr)
+        return 2
+
+    payload = run_bench(n=args.n, seed=args.seed)
     # The output stem is operator input too: an unwritable `--out` (a read-only
     # dir, a permission-denied path, or a path component that is a file) makes
     # `atomic_write_text` raise OSError, which without this guard escaped `main`

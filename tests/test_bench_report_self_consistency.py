@@ -78,6 +78,9 @@ def test_a_non_utf8_out_stem_is_shown_escaped_in_the_report(
         written[Path(path).suffix] = text
 
     monkeypatch.setattr(bench, "atomic_write_text", capture)
+    # And its pre-flight (#381), which creates and removes a real temp file:
+    # APFS refuses the name there too (EILSEQ), before the report is built.
+    monkeypatch.setattr(bench, "check_writable", lambda path: None)
     # A real process's stdout uses `surrogateescape`; pytest's capture is
     # strict, and the script's own `print` of the path would raise under it.
     monkeypatch.setattr(
