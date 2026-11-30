@@ -146,9 +146,11 @@ def check_writable(path: str | Path) -> None:
     still refuse a later output.
     """
     target = _resolve_symlinked_target(Path(path))
+    # Same order as the writer: its read-only refusal runs first, so a
+    # directory without the write bit is EACCES from both.
+    _refuse_unwritable_target(target)
     if target.is_dir():
         raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(target))
-    _refuse_unwritable_target(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_path = _open_temp(target)
     os.close(fd)

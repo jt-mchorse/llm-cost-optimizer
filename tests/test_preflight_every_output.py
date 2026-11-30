@@ -107,6 +107,24 @@ def test_directory_target_is_refused(tmp_path: Path, writer: str) -> None:
 
 
 @pytest.mark.parametrize("writer", ["atomic", "check_writable"])
+def test_readonly_directory_target_is_refused_as_the_writer_refuses_it(
+    tmp_path: Path, writer: str
+) -> None:
+    # The writer's read-only refusal runs before it ever reaches the rename,
+    # so a directory without the write bit is EACCES, not EISDIR, from both.
+    target = tmp_path / "r.md"
+    target.mkdir()
+    target.chmod(0o555)
+    try:
+        with pytest.raises(PermissionError) as excinfo:
+            _write(writer, target)
+        assert excinfo.value.errno == errno.EACCES
+        assert _snapshot(tmp_path) == {"r.md": None}
+    finally:
+        target.chmod(0o755)
+
+
+@pytest.mark.parametrize("writer", ["atomic", "check_writable"])
 def test_readonly_target_behind_a_symlink_is_refused(tmp_path: Path, writer: str) -> None:
     real = tmp_path / "real.md"
     real.write_text("old\n", encoding="utf-8")
@@ -210,7 +228,7 @@ def test_tune_threshold_refused_png_leaves_json_unchanged(
 ) -> None:
     # matplotlib is not in the CI install, so the plot is faked with the
     # same in-place open `savefig` does, and reported as available.
-    monkeypatch.setattr(tune_threshold, "_plot_available", lambda: True)
+    monkeypatch.setattr(tune_threshold, "_plot_available", lambda: True, raising=False)
     monkeypatch.setattr(tune_threshold, "_try_save_plot", _fake_plot)
     stem = tmp_path / "d"
     assert tune_threshold.main(["--dry", "--out", str(stem), "--thresholds", "0.2,0.5"]) == 0
@@ -233,7 +251,7 @@ def test_tune_threshold_png_is_not_checked_when_the_plot_is_skipped(
 ) -> None:
     # Control: with matplotlib absent the `.png` is never written, so a
     # read-only one is left alone and the run still succeeds, as before.
-    monkeypatch.setattr(tune_threshold, "_plot_available", lambda: False)
+    monkeypatch.setattr(tune_threshold, "_plot_available", lambda: False, raising=False)
     monkeypatch.setattr(tune_threshold, "_try_save_plot", lambda rows, out_png: False)
     stem = tmp_path / "d"
     png = artifact_path(stem, ".png")
