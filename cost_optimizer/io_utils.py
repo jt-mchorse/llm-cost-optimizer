@@ -122,6 +122,41 @@ def atomic_write_text(path: str | Path, text: str) -> None:
                 tmp_path.unlink()
 
 
+def check_writable(path: str | Path) -> None:
+    """Raise the ``OSError`` ``atomic_write_text(path, ...)`` would, without writing (#381).
+
+    ``bench_savings``, ``tune_threshold`` and ``capture_demo`` each write more
+    than one output from one run, one after another. When a later one was
+    refused (a read-only ``<stem>.md`` since #377, or a directory at that
+    path), the run exited 2 with the earlier ones already rewritten, so the
+    committed set was left from two different runs. Calling this for every
+    output before the first write makes the refusal happen while nothing has
+    changed yet.
+
+    It does what the writer does up to the rename: the same symlink resolution
+    (#279), the same ``_refuse_unwritable_target`` (#377), the same parent
+    ``mkdir`` and the same exclusively-created temp file beside the target,
+    which it then removes. So a path passes exactly when the real write would
+    get that far. An existing directory is refused too: the writer's final
+    ``os.replace`` onto it fails with ``IsADirectoryError``. Port of
+    vector-search-at-scale#301 / rag-production-kit#434.
+
+    Like the writer's own check, this is a check at call time, not a lock: a
+    ``chmod`` between this call and the write, or a full disk during it, can
+    still refuse a later output.
+    """
+    target = _resolve_symlinked_target(Path(path))
+    # Same order as the writer: its read-only refusal runs first, so a
+    # directory without the write bit is EACCES from both.
+    _refuse_unwritable_target(target)
+    if target.is_dir():
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(target))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = _open_temp(target)
+    os.close(fd)
+    tmp_path.unlink()
+
+
 def _resolve_symlinked_target(target: Path) -> Path:
     """The file a write to *target* lands in: through a symlink (#279).
 

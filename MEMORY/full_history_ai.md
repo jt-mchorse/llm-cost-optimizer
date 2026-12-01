@@ -3923,3 +3923,25 @@ context_for_next_session:
   - "NOT_DONE_a_caller_marker_on_an_earlier_non_deferred_tool_still_gets_a_second_wrapper_marker_on_the_last_one_pre_existing_for_every_segment"
 followups: []
 ---
+
+---
+session: 2026-12-01T08:27Z
+issue: 381
+branch: session/2026-11-30-0817-issue-381
+focus: EVERY_OUTPUT_OF_BENCH_SAVINGS_TUNE_THRESHOLD_AND_CAPTURE_DEMO_IS_CHECKED_BEFORE_THE_FIRST_WRITE_SO_A_REFUSED_LATER_OUTPUT_LEAVES_THE_SET_FROM_ONE_RUN
+phase: shipped
+delta:
+  files_changed: 8
+  tests_added: 25
+  suite: "2497 passed 86 skipped, rc 0 (3.12 venv with [dev,dashboard], CI's exact pytest --cov command); ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 5debd66 (macOS uid 502, 3.12): bench_savings --dry --n 50 --out x/s, chmod 444 x/s.md, rerun --n 20 -> rc 2, s.json changed, s.md and s_workload.json unchanged; directory at x/s_workload.json -> rc 2, s.json and s.md both changed. After: both rc 2, no file changed. Revert probe (three scripts restored, helper kept, pycache cleared): 10 red / 15 green = 11 helper tests + 2 first-output cases already safe on main + 2 controls. check_writable as a no-op: 12 red / 13 green. All source restored: collection ImportError, not a red count. PR #383."
+context_for_next_session:
+  - "RESUMED_TWO_UNPUSHED_COMMITS_FROM_THE_11_30_AGENT_kept_unchanged_after_re_repro_probe_and_gates"
+  - "check_writable_FOLLOWS_atomic_write_text_UP_TO_THE_RENAME_resolve_symlink_refuse_unwritable_target_isdir_mkdir_parent_open_temp_unlink_SO_382_CHANGING_THE_WRITER_MUST_KEEP_THE_TWO_IN_STEP_the_parity_tests_run_both_on_one_layout"
+  - "capture_demo_HAS_ITS_OWN_check_stable_target_BECAUSE_shutil_copy2_OPENS_IN_PLACE_AND_COPIES_INTO_A_DIRECTORY_with_rc_0"
+  - "tune_threshold_CHECKS_THE_PNG_ONLY_WHEN_matplotlib_IS_IMPORTABLE_the_png_tests_fake_the_plot_matplotlib_is_not_in_the_CI_install"
+  - "NOT_DONE_a_check_is_not_a_lock_a_chmod_between_check_and_write_or_ENOSPC_mid_set_can_still_split_the_outputs_staging_all_and_renaming_last_was_deferred"
+  - "PRE_EXISTING_ON_MAIN_test_a_non_utf8_out_stem_is_shown_escaped_in_the_report_FAILS_ON_APFS_WHEN_tests_test_capture_demo_bad_input_py_RUNS_BEFORE_IT_default_order_is_green"
+followups: ["#384"]
+---

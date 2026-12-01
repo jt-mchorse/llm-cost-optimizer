@@ -3388,3 +3388,31 @@ that is not deferred, and deferred tools are sent unchanged. If every tool is
 deferred, nothing is marked. MCP toolset entries are treated as before,
 because the docs put the marker on the entry itself and do not cover the
 all-deferred case. PR #380.
+
+## 2026-12-01 — Every output is checked before the first one is written (#381)
+
+`bench_savings` writes three files from one run, `tune_threshold` writes two,
+and `capture_demo.py` copies two. They are written one after another. If a
+later one could not be written (a read-only file, or a directory sitting at
+that path), the run exited 2 after the earlier files had already been
+replaced, so the files on disk came from two different runs. On main, a
+read-only `s.md` left `s.json` from the new run beside the old `s.md` and
+workload file.
+
+Each script now checks all of its outputs before it runs the bench or sweep
+and before it writes anything. A refused output exits 2 with the same error
+line as before and leaves every file as it was. The check for the files
+written through `atomic_write_text` is a new `check_writable` in
+`io_utils.py` that takes the writer's own steps up to the rename.
+`capture_demo.py` has a separate check because `shutil.copy2` behaves
+differently: it opens the file in place, and given a directory it copies
+into it and reports success. `tune_threshold` checks the `.png` only when
+matplotlib is installed, since otherwise it never writes one.
+
+This is a check, not a lock. A permission change between the check and the
+write, or a disk that fills part-way through, can still leave a split set.
+Writing everything to temporary files and renaming them all at the end would
+close that and was left out. The two commits were written by the 2026-11-30
+session and never pushed; this session reproduced the bug again, re-ran the
+revert probe and the gates, and shipped them unchanged. 25 new tests; the
+suite is 2497 passed, 86 skipped on Python 3.12. PR #383.

@@ -217,18 +217,28 @@ def test_output_dir_under_a_file_parent_exits_2(
     sys.platform == "win32", reason="POSIX file permissions; chmod is a no-op on Windows"
 )
 def test_unwritable_stable_target_exits_2_at_the_copy_seam(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An existing-but-unwritable stable artifact leaves the *directory* fine,
     so it survives ``mkdir(exist_ok=True)`` and fails at ``shutil.copy2``
     instead — after the bench has already run. A genuinely separate seam,
     reached by an input the mkdir guard accepts.
+
+    Since #381 the pre-flight refuses this input before the bench runs
+    (``tests/test_preflight_every_output.py``). It is stubbed out here so the
+    copy seam's own guard stays locked: a target that changes between the
+    check and the copy still reaches it.
     """
+    capture_demo = _load_capture_module()
+    monkeypatch.setattr(capture_demo, "_check_stable_target", lambda path: None)
     stable = tmp_path / "savings_demo.md"
     stable.write_text("", encoding="utf-8")
     stable.chmod(0o400)
     try:
-        rc, out = _drive(["--pause-seconds=0", *_base_argv(tmp_path)])
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = capture_demo.main(["--pause-seconds=0", *_base_argv(tmp_path)])
+        out = buf.getvalue()
     finally:
         stable.chmod(0o600)
 

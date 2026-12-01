@@ -41,12 +41,15 @@ client only.
 from __future__ import annotations
 
 import argparse
+import errno
 import importlib
 import io
 import math
+import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -79,6 +82,32 @@ def _fail(message: str) -> int:
     """
     print(f"::error::{message}", file=sys.stderr)
     return 2
+
+
+def _check_stable_target(path: Path) -> None:
+    """Raise the ``OSError`` the stable copy onto *path* would hit, without copying (#381).
+
+    Not ``io_utils.check_writable``: that models ``atomic_write_text``, which
+    creates a temp file beside the target and so needs the directory's write
+    bit. ``shutil.copy2`` opens the target in place and needs only the file's.
+    A read-only ``--output-dir`` is the bench's refusal to report (its own
+    ``::error::`` line and exit 2, #180), so it is left to the bench.
+
+    A directory at the stable name is refused too. ``shutil.copy2`` copies
+    INTO a directory, so the run exited 0 having written
+    ``savings_demo.md/savings_run.md`` and left nothing at the path the
+    recorder opens. ``os.stat`` first keeps a missing target (the create case)
+    out of the check and lets a link loop raise its own ``ELOOP``, as the copy
+    would; ``os.access`` follows a symlink, as the copy does.
+    """
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(st.st_mode):
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(path))
+    if not os.access(path, os.W_OK):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
 
 
 def _banner(stage: int, title: str) -> str:
@@ -376,6 +405,19 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         return _fail(f"failed to create output directory {output_dir}: {e}")
 
+    # The stable copies are checked before the bench runs and before either is
+    # copied (#381). They are copied one after the other, so a refused
+    # `savings_demo.json` used to exit 2 with `savings_demo.md` already
+    # replaced: the pair the recorder opens came from two different runs.
+    # `bench_savings` checks its own three outputs the same way.
+    stable_md = output_dir / STABLE_SAVINGS_MD
+    stable_json = output_dir / STABLE_SAVINGS_JSON
+    try:
+        for stable in (stable_md, stable_json):
+            _check_stable_target(stable)
+    except OSError as e:
+        return _fail(f"failed to copy bench artifacts into {output_dir}: {e}")
+
     # STAGE 1 — bench savings (auto, hermetic).
     print(_banner(1, "Savings bench (scripts/bench_savings.py --dry)"))
     tmp_out_stem = output_dir / "savings_run"
@@ -407,10 +449,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    # Copy to stable filenames so the recorder's open file path is fixed
-    # across re-captures, independent of the `--out` stem.
-    stable_md = output_dir / STABLE_SAVINGS_MD
-    stable_json = output_dir / STABLE_SAVINGS_JSON
+    # Copy to the stable filenames checked above, so the recorder's open file
+    # path is fixed across re-captures, independent of the `--out` stem.
     # Separate seam from the `mkdir` above, reached by an input that `mkdir`
     # accepts: an existing-but-unwritable stable target leaves the *directory*
     # perfectly fine and fails here instead, after the bench has already run
