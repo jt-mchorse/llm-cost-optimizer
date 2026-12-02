@@ -100,8 +100,17 @@ def atomic_write_text(path: str | Path, text: str) -> None:
     A read-only existing destination is refused with ``PermissionError``, as
     ``Path.write_text`` refuses it, instead of being renamed over (#377). See
     ``_refuse_unwritable_target``.
+
+    By kind of existing target, after the symlink resolve: a regular file is
+    replaced by the rename; a read-only one is refused (#377); a directory is
+    refused; anything else (``/dev/null``, a FIFO, a socket) is written
+    straight through with no temp file and no rename (#382), see
+    ``_is_passthrough_target``.
     """
     target = _resolve_symlinked_target(Path(path))
+    if _is_passthrough_target(target):
+        _write_through(target, text)
+        return
     _refuse_unwritable_target(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Path | None = None
@@ -144,8 +153,18 @@ def check_writable(path: str | Path) -> None:
     Like the writer's own check, this is a check at call time, not a lock: a
     ``chmod`` between this call and the write, or a full disk during it, can
     still refuse a later output.
+
+    A device or a FIFO (#382) is written straight through by the writer, with
+    no temp file, so the answer for it is the node's own write permission and
+    not the parent directory's: ``/dev/null`` passes although ``/dev`` is not
+    writable, and nothing is created beside it. The node is never opened, so
+    a FIFO with no reader does not block here.
     """
     target = _resolve_symlinked_target(Path(path))
+    if _is_passthrough_target(target):
+        if not os.access(target, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
+        return
     # Same order as the writer: its read-only refusal runs first, so a
     # directory without the write bit is EACCES from both.
     _refuse_unwritable_target(target)
@@ -180,6 +199,44 @@ def _resolve_symlinked_target(target: Path) -> Path:
     if not target.is_symlink():
         return target
     return Path(os.path.realpath(target))
+
+
+def _is_passthrough_target(target: Path) -> bool:
+    """True if *target* exists and is neither a regular file nor a directory (#382).
+
+    A character device (``/dev/null``), a FIFO, a socket. Temp-file-plus-rename
+    is wrong for all of them: a write to ``/dev/null`` failed with ``EPERM`` on
+    a temp file in ``/dev`` the operator never named, and a FIFO was renamed
+    over, so it became a regular file and the process reading the pipe waited
+    forever (measured on 36d1c33). ``Path.write_text``, the call this helper
+    replaced, opens such a target and writes into it; atomicity has no meaning
+    for a device or a pipe. The symlink fix (#279) and the read-only fix (#377)
+    each restored ``write_text`` behaviour for one kind of existing target, and
+    this is the kind neither covered.
+
+    Called on the RESOLVED target, so a symlink to ``/dev/null`` counts. A
+    missing target is the create case and a link loop raises its ``ELOOP``
+    later, as before, so both are ``False`` here. Regular files and directories
+    keep every existing refusal. Same rule in each sibling repo that carries
+    this helper (llm-eval-harness#461, rag-production-kit#439).
+    """
+    try:
+        st_mode = os.stat(target).st_mode
+    except OSError:
+        return False
+    return not stat.S_ISREG(st_mode) and not stat.S_ISDIR(st_mode)
+
+
+def _write_through(target: Path, text: str) -> None:
+    """Write *text* into the existing device or FIFO *target* (#382).
+
+    Text mode with the same encoding (and default newline handling) the temp
+    file is opened with. No temp file, rename, fsync, chmod or parent
+    ``mkdir``; whatever ``OSError`` the open or the write raises propagates to
+    the caller's write seam.
+    """
+    with open(target, "w", encoding="utf-8") as out:
+        out.write(text)
 
 
 def _refuse_unwritable_target(target: Path) -> None:
