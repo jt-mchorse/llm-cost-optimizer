@@ -16,8 +16,10 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import re
 import secrets
 import stat
+import sys
 from pathlib import Path
 
 # Cap the target basename's contribution to the temp filename. The temp name is
@@ -103,11 +105,23 @@ def atomic_write_text(path: str | Path, text: str) -> None:
 
     By kind of existing target, after the symlink resolve: a regular file is
     replaced by the rename; a read-only one is refused (#377); a directory is
-    refused; anything else (``/dev/null``, a FIFO, a socket) is written
+    refused; anything else (``/dev/null``, a FIFO) is opened and written
     straight through with no temp file and no rename (#382), see
-    ``_is_passthrough_target``.
+    ``_is_passthrough_target``. A unix socket is in that last group and the
+    open itself refuses it, as it does for ``Path.write_text``.
+
+    A descriptor alias (``/dev/stdout``, ``/dev/fd/N``, ``/proc/self/fd/N``, or
+    a link to one) is decided first, on the path as given, and opened as given
+    (#382), see ``_is_descriptor_alias``. What that open does to a file stdout
+    was redirected to is the platform's answer, the same one
+    ``Path.write_text`` gets: Linux truncates it unless the descriptor was
+    opened for append, macOS writes at the descriptor's own offset.
     """
-    target = _resolve_symlinked_target(Path(path))
+    given = Path(path)
+    if _is_descriptor_alias(given):
+        _write_through(given, text)
+        return
+    target = _resolve_symlinked_target(given)
     if _is_passthrough_target(target):
         _write_through(target, text)
         return
@@ -159,9 +173,40 @@ def check_writable(path: str | Path) -> None:
     not the parent directory's: ``/dev/null`` passes although ``/dev`` is not
     writable, and nothing is created beside it. The node is never opened, so
     a FIFO with no reader does not block here.
+
+    A unix socket is refused whatever its mode, with the error the writer's
+    ``open`` raises for it (``ENXIO`` on Linux, ``EOPNOTSUPP`` on macOS), see
+    ``_socket_open_error``. Answering from the write bit alone let a socket
+    pass here and then fail the write, after the outputs before it had been
+    replaced. The answer comes from ``stat``; the socket is not opened or
+    connected to.
+
+    A descriptor alias (``/dev/stdout``, ``/dev/fd/N``, ``/proc/self/fd/N``, or
+    a link to one) is checked as given, not resolved, because the writer opens
+    it as given. A descriptor that is not open raises the ``stat`` error; one
+    that is not writable, or is open on a directory, is refused. Its parent is
+    not asked about.
+
+    One case passes here and then fails the write: a terminal device such as
+    ``/dev/tty`` in a process with no controlling terminal. ``stat`` and
+    ``access`` see a writable character device and only the open reports
+    ``ENXIO``; predicting that means opening the device, which this check does
+    for no target.
     """
-    target = _resolve_symlinked_target(Path(path))
+    given = Path(path)
+    if _is_descriptor_alias(given):
+        st_mode = os.stat(given).st_mode
+        if not os.access(given, os.W_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(given))
+        if stat.S_ISDIR(st_mode):
+            raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(given))
+        if stat.S_ISSOCK(st_mode) and _DESCRIPTOR_PATH_REOPENS:
+            raise _socket_open_error(given)
+        return
+    target = _resolve_symlinked_target(given)
     if _is_passthrough_target(target):
+        if stat.S_ISSOCK(os.stat(target).st_mode):
+            raise _socket_open_error(target)
         if not os.access(target, os.W_OK):
             raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(target))
         return
@@ -201,10 +246,78 @@ def _resolve_symlinked_target(target: Path) -> Path:
     return Path(os.path.realpath(target))
 
 
+_DESCRIPTOR_ALIAS = re.compile(
+    r"/dev/fd/\d+"
+    r"|/dev/std(?:in|out|err)"
+    r"|/proc/(?:self|thread-self|\d+)(?:/task/\d+)?/fd/\d+"
+)
+
+# Longest symlink chain followed while looking for a descriptor alias. The
+# kernel gives up at 40 on Linux and 32 on macOS, so a longer chain is a loop.
+_MAX_LINK_HOPS = 40
+
+# Linux opens ``/proc/self/fd/N`` as a NEW open of whatever the descriptor
+# refers to, so a socket behind it is refused like a socket path. macOS and the
+# BSDs duplicate descriptor N instead, and a write to a socket descriptor works.
+_DESCRIPTOR_PATH_REOPENS = sys.platform.startswith("linux")
+
+
+def _is_descriptor_alias(path: Path) -> bool:
+    """True if *path*, or any link on the way to what it names, is a descriptor alias (#382).
+
+    ``/dev/fd/N``, ``/proc/self/fd/N``, ``/proc/<pid>/fd/N``, ``/dev/stdin``,
+    ``/dev/stdout``, ``/dev/stderr``, or a symlink chain that reaches one. The
+    operator who names one means the descriptor, so the question is asked of
+    the path AS GIVEN: resolving it erases the answer. With stdout redirected
+    to a file, Linux resolves ``/dev/stdout`` to that file's real path and
+    macOS reports ``/dev/fd/1`` as a regular file, so the writer took the
+    temp-plus-rename path. On macOS the temp file went into ``/dev/fd`` and
+    ``dump_stats_json("/dev/stdout")`` under ``> file`` failed with ``ENOENT``
+    naming ``/dev/fd/.1.<hex>.tmp`` (measured); on Linux the rename replaces
+    the redirect's file with a new inode the shell's descriptor is not open
+    on. With stdout a pipe, Linux resolves it to a ``pipe:[N]`` name that is
+    not a path at all. ``Path.write_text`` opens the name it was given in
+    every one of those cases, and so does the writer once this is True.
+
+    Each hop is compared with its directory resolved, so ``/dev/fd/1`` matches
+    on Linux, where ``/dev/fd`` is itself a link to ``/proc/self/fd``, and so
+    does a path reaching ``/dev/fd`` through a linked directory. Nothing is
+    opened. A name that is not a link ends the walk; so does a chain longer
+    than the kernel would follow, which is left to raise its own ``ELOOP``
+    later. Same rule as rag-production-kit#444.
+    """
+    current = os.path.abspath(path)
+    for _ in range(_MAX_LINK_HOPS):
+        head, tail = os.path.split(current)
+        resolved_head = os.path.realpath(head)
+        if _DESCRIPTOR_ALIAS.fullmatch(current) or _DESCRIPTOR_ALIAS.fullmatch(
+            os.path.join(resolved_head, tail)
+        ):
+            return True
+        try:
+            link = os.readlink(current)
+        except OSError:
+            return False
+        current = os.path.normpath(os.path.join(resolved_head, link))
+    return False
+
+
+def _socket_open_error(target: Path) -> OSError:
+    """The error ``open(target, "w")`` raises when *target* is a unix socket (#382).
+
+    A socket cannot be opened as a file. Linux says ``ENXIO``; macOS and the
+    BSDs say ``EOPNOTSUPP``. ``check_writable`` raises this from the ``stat``
+    result, so it reports the writer's error without opening anything.
+    """
+    code = errno.ENXIO if sys.platform.startswith("linux") else errno.EOPNOTSUPP
+    return OSError(code, os.strerror(code), str(target))
+
+
 def _is_passthrough_target(target: Path) -> bool:
     """True if *target* exists and is neither a regular file nor a directory (#382).
 
-    A character device (``/dev/null``), a FIFO, a socket. Temp-file-plus-rename
+    A character device (``/dev/null``), a FIFO, a socket (which the open then
+    refuses, as it does for ``Path.write_text``). Temp-file-plus-rename
     is wrong for all of them: a write to ``/dev/null`` failed with ``EPERM`` on
     a temp file in ``/dev`` the operator never named, and a FIFO was renamed
     over, so it became a regular file and the process reading the pipe waited
@@ -228,7 +341,7 @@ def _is_passthrough_target(target: Path) -> bool:
 
 
 def _write_through(target: Path, text: str) -> None:
-    """Write *text* into the existing device or FIFO *target* (#382).
+    """Write *text* into the existing device, FIFO or descriptor alias *target* (#382).
 
     Text mode with the same encoding (and default newline handling) the temp
     file is opened with. No temp file, rename, fsync, chmod or parent

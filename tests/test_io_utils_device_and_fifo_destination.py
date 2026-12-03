@@ -13,8 +13,16 @@ for one kind of existing target; this is the kind neither covered.
 ``tune_threshold`` refuse an output that lands on ``/dev/null`` before they
 run. It must not open the node: opening a FIFO with no reader blocks.
 
-Every FIFO arm runs its reader and its writer on daemon threads joined with a
-timeout, so a regression fails the arm instead of hanging the suite.
+Two more targets belong to the same rule. A descriptor alias (``/dev/stdout``,
+``/dev/fd/N``, or a link to one) names a descriptor, not a file: with stdout
+redirected to a regular file it resolves to, or stats as, that regular file,
+so it has to be recognised from the path as given and opened as given. And a
+unix socket is a non-regular target the writer's ``open`` refuses, so the
+pre-flight must refuse it too instead of answering from its write bit.
+
+Every FIFO and socket arm runs its reader and its writer on daemon threads
+joined with a timeout, and every child process has one, so a regression fails
+the arm instead of hanging the suite.
 """
 
 from __future__ import annotations
@@ -22,10 +30,14 @@ from __future__ import annotations
 import errno
 import io
 import os
+import shutil
+import socket
 import stat
+import subprocess
 import sys
+import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -249,6 +261,234 @@ def test_fifo_in_a_readonly_parent_passes_the_preflight_and_is_written(tmp_path:
         assert _names(parent) == ["pipe"]
     finally:
         parent.chmod(0o755)
+
+
+# --- descriptor aliases --------------------------------------------------------
+#
+# The child processes compare the helper with ``Path.write_text`` on the same
+# redirect instead of hard-coding one platform's answer: with ``>>``, Linux
+# reopens the file and truncates it, macOS writes at the descriptor's offset.
+
+_CHILD = """
+import sys
+from pathlib import Path
+from cost_optimizer.io_utils import atomic_write_text, check_writable
+writer, target = sys.argv[1], sys.argv[2]
+if writer == "atomic":
+    check_writable(target)
+    atomic_write_text(target, "data\\n")
+else:
+    Path(target).write_text("data\\n", encoding="utf-8")
+"""
+
+
+def _child_stdout_to_file(writer: str, target: str, out: Path, mode: str) -> None:
+    with open(out, mode) as stdout:
+        done = subprocess.run(
+            [sys.executable, "-c", _CHILD, writer, target],
+            stdout=stdout,
+            stderr=subprocess.PIPE,
+            cwd=_REPO_ROOT,
+            timeout=60,
+            check=False,
+        )
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+
+
+@pytest.mark.parametrize("via_symlink", [False, True])
+def test_dev_stdout_redirected_to_a_file_writes_that_file(
+    tmp_path: Path, via_symlink: bool
+) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    target = "/dev/stdout"
+    if via_symlink:
+        link = tmp_path / "out.json"
+        link.symlink_to("/dev/stdout")
+        target = str(link)
+    out = work / "captured.txt"
+    out.write_bytes(b"")
+    inode = out.stat().st_ino
+    _child_stdout_to_file("atomic", target, out, "wb")
+    assert out.read_bytes() == b"data\n"
+    # The redirect's own file was written, not replaced by a rename, and no
+    # temp file was left beside it.
+    assert out.stat().st_ino == inode
+    assert _names(work) == ["captured.txt"]
+    if via_symlink:
+        assert os.readlink(tmp_path / "out.json") == "/dev/stdout"
+
+
+def test_dev_stdout_appended_to_a_file_does_what_write_text_does(tmp_path: Path) -> None:
+    results: dict[str, bytes] = {}
+    for writer in ("write_text", "atomic"):
+        work = tmp_path / writer
+        work.mkdir()
+        out = work / "log.txt"
+        out.write_bytes(b"first\n")
+        _child_stdout_to_file(writer, "/dev/stdout", out, "ab")
+        results[writer] = out.read_bytes()
+        assert _names(work) == ["log.txt"]
+    assert results["atomic"] == results["write_text"]
+    assert results["atomic"].endswith(b"data\n")
+
+
+def test_dev_stdout_on_a_pipe_reaches_the_reader() -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", _CHILD, "atomic", "/dev/stdout"],
+        capture_output=True,
+        cwd=_REPO_ROOT,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+    assert done.stdout == b"data\n"
+
+
+def test_dev_fd_n_open_on_a_regular_file_writes_through_the_descriptor(tmp_path: Path) -> None:
+    out = tmp_path / "captured.txt"
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT, 0o644)
+    try:
+        inode = os.fstat(fd).st_ino
+        alias = f"/dev/fd/{fd}"
+
+        def refuse(*args: object, **kwargs: object) -> None:
+            raise AssertionError("a descriptor alias must not take the temp-file path")
+
+        with (
+            patch.object(io_utils, "_open_temp", refuse),
+            patch.object(io_utils.os, "replace", refuse),
+        ):
+            check_writable(alias)
+            atomic_write_text(alias, "data\n")
+    finally:
+        os.close(fd)
+    assert out.read_bytes() == b"data\n"
+    assert out.stat().st_ino == inode
+    assert _names(tmp_path) == ["captured.txt"]
+
+
+def test_dev_fd_n_open_on_a_pipe_reaches_the_read_end() -> None:
+    read_fd, write_fd = os.pipe()
+    try:
+        alias = f"/dev/fd/{write_fd}"
+        assert _run_with_timeout(lambda: check_writable(alias)) is None
+        assert _run_with_timeout(lambda: atomic_write_text(alias, "data\n")) is None
+        assert os.read(read_fd, 64) == b"data\n"
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
+@pytest.mark.parametrize("call", ["atomic", "check_writable"])
+def test_dev_fd_n_that_is_not_open_is_an_oserror_from_both(call: str) -> None:
+    fd = os.open(os.devnull, os.O_WRONLY)
+    os.close(fd)
+    # EBADF on macOS, ENOENT on Linux: either way it names the alias itself,
+    # not a temp file beside it.
+    with pytest.raises(OSError, match=rf"'/dev/fd/{fd}'$"):
+        _call(call, Path(f"/dev/fd/{fd}"))
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/dev/stdout", "/dev/stderr", "/dev/stdin", "/dev/fd/7", "/proc/self/fd/1", "/proc/123/fd/4"],
+)
+def test_descriptor_alias_is_recognised_from_the_path_as_given(path: str) -> None:
+    assert io_utils._is_descriptor_alias(Path(path))
+
+
+def test_descriptor_alias_is_recognised_through_a_chain_of_links(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    first.symlink_to("/dev/stdout")
+    second = tmp_path / "second"
+    second.symlink_to("first")
+    assert io_utils._is_descriptor_alias(first)
+    assert io_utils._is_descriptor_alias(second)
+
+
+def test_control_other_paths_are_not_descriptor_aliases(tmp_path: Path) -> None:
+    regular = tmp_path / "out.json"
+    regular.write_text("old\n", encoding="utf-8")
+    to_regular = tmp_path / "link"
+    to_regular.symlink_to(regular)
+    dangling = tmp_path / "dangling"
+    dangling.symlink_to(tmp_path / "missing")
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    for path in (
+        Path(os.devnull),
+        Path("/dev/fd"),
+        Path("/dev/stdout.json"),
+        Path("/dev/fd/1/x"),
+        regular,
+        to_regular,
+        dangling,
+        loop,
+        tmp_path / "missing",
+    ):
+        assert not io_utils._is_descriptor_alias(path), path
+
+
+# --- unix socket -------------------------------------------------------------
+
+
+@pytest.fixture
+def bound_socket() -> Iterator[Path]:
+    # Not under tmp_path: a socket path is limited to about 104 bytes and
+    # pytest's per-test directories can be longer than that.
+    directory = Path(tempfile.mkdtemp(prefix="s382", dir="/tmp"))
+    path = directory / "sock"
+    server = socket.socket(socket.AF_UNIX)
+    try:
+        server.bind(str(path))
+        yield path
+    finally:
+        server.close()
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def _errno_of(fn: Callable[[], None]) -> int | None:
+    error = _run_with_timeout(fn)
+    assert isinstance(error, OSError), error
+    return error.errno
+
+
+def test_socket_is_refused_by_the_preflight_with_the_writers_error(bound_socket: Path) -> None:
+    from_write_text = _errno_of(lambda: _write("write_text", bound_socket, "x\n"))
+    from_writer = _errno_of(lambda: atomic_write_text(bound_socket, "x\n"))
+    from_preflight = _errno_of(lambda: check_writable(bound_socket))
+    assert from_write_text in (errno.ENXIO, errno.EOPNOTSUPP)
+    assert from_writer == from_write_text
+    assert from_preflight == from_writer
+    assert stat.S_ISSOCK(os.lstat(bound_socket).st_mode)
+    assert _names(bound_socket.parent) == ["sock"]
+
+
+def test_socket_behind_a_symlink_is_refused_by_the_preflight(
+    tmp_path: Path, bound_socket: Path
+) -> None:
+    link = tmp_path / "out.json"
+    link.symlink_to(bound_socket)
+    assert _errno_of(lambda: check_writable(link)) == _errno_of(
+        lambda: atomic_write_text(link, "x\n")
+    )
+    assert link.is_symlink()
+    assert _names(tmp_path) == ["out.json"]
+
+
+def test_bench_savings_with_the_last_output_on_a_socket_writes_nothing(
+    tmp_path: Path, bound_socket: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The workload record is written last. Before the pre-flight refused a
+    # socket, the `.json` and the `.md` were replaced and then the run failed.
+    stem = tmp_path / "s"
+    artifact_path(stem, "_workload.json").symlink_to(bound_socket)
+    rc = bench_main(["--dry", "--n", "20", "--out", str(stem)])
+    err = capsys.readouterr().err
+    assert rc == 2
+    assert "::error::" in err
+    assert _names(tmp_path) == ["s_workload.json"]
 
 
 # --- script write seams ------------------------------------------------------
