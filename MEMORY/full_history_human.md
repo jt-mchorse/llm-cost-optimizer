@@ -3416,3 +3416,37 @@ close that and was left out. The two commits were written by the 2026-11-30
 session and never pushed; this session reproduced the bug again, re-ran the
 revert probe and the gates, and shipped them unchanged. 25 new tests; the
 suite is 2497 passed, 86 skipped on Python 3.12. PR #383.
+
+## 2026-12-04 — Writing to `/dev/null`, a named pipe or `/dev/stdout` no longer goes through a rename (#382)
+
+`atomic_write_text` writes a temp file beside its target and renames it over
+the target. That is wrong when the target already exists and is not a regular
+file. On main, writing to `/dev/null` failed with a permission error naming a
+temp file in `/dev`, and writing to a named pipe replaced the pipe with a
+5-byte regular file, so the process reading the pipe would wait forever.
+
+The helper now opens such a target and writes straight into it, as
+`Path.write_text` does. `check_writable`, the check the scripts run before
+writing a set of outputs, gives the same answer as the writer: for a device or
+pipe it reads the node's own write permission, creates nothing beside it and
+never opens it, so a pipe with no reader does not block it. Two further cases
+are handled the same way as in rag-production-kit. A descriptor path such as
+`/dev/stdout` or `/dev/fd/3` is recognised from the path as the user gave it
+and opened as given, because resolving it first sent it down the rename path.
+And `check_writable` refuses a unix socket with the error the writer would
+raise, instead of passing it and letting the write fail after earlier outputs
+were already replaced. Regular files, read-only files, directories and
+unusable parent directories behave as before.
+
+One gap is documented and left: a terminal device in a process with no
+controlling terminal passes the check and then fails the write, because only
+opening it reveals that. `capture_demo.py` copies its stable files with
+`shutil.copy2`, which was measured and left alone: it refuses `/dev/null` and
+a named pipe with an error and does not replace either.
+
+The two commits were written by the 2026-12-01 session and never pushed. This
+session reproduced the bug again on main, compared the code with the merged
+rag-production-kit version, re-ran the revert probe (30 of the 47 new tests
+fail against main's helper, 17 controls pass) and the gates, and shipped them
+unchanged. The suite is 2544 passed, 86 skipped on Python 3.11 and 3.12.
+PR #385.
