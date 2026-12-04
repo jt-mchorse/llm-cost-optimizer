@@ -3945,3 +3945,25 @@ context_for_next_session:
   - "PRE_EXISTING_ON_MAIN_test_a_non_utf8_out_stem_is_shown_escaped_in_the_report_FAILS_ON_APFS_WHEN_tests_test_capture_demo_bad_input_py_RUNS_BEFORE_IT_default_order_is_green"
 followups: ["#384"]
 ---
+
+---
+session: 2026-12-04T08:24Z
+issue: 382
+branch: session/2026-12-01-0840-issue-382
+focus: ATOMIC_WRITE_TEXT_WRITES_STRAIGHT_THROUGH_AN_EXISTING_DEVICE_FIFO_OR_DESCRIPTOR_PATH_NO_TEMP_NO_RENAME_AND_CHECK_WRITABLE_GIVES_THE_SAME_ANSWER
+phase: shipped
+delta:
+  files_changed: 2
+  tests_added: 47
+  suite: "2544 passed 86 skipped, rc 0, on both 3.11 and 3.12 (macOS venvs with [dev] only); collection 2583 -> 2630; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 36d1c33 (macOS non-root, 3.11): atomic_write_text('/dev/null') and check_writable('/dev/null') -> PermissionError(1) naming /dev/.null.<hex>.tmp; atomic_write_text on a FIFO -> returns, path is a 5-byte regular file. After: /dev/null written with nothing created in /dev, FIFO reader gets the bytes and the path is still a FIFO, bench_savings and tune_threshold with outputs linked to /dev/null exit 0. Revert probe (io_utils.py from origin/main, pycache cleared): 30 red / 17 green controls. With only the first commit's source: 15 red / 32 green. New file runs in 0.65s. shutil.copy2 onto /dev/null -> PermissionError(13) from copystat utime (copyfile succeeds); onto a FIFO -> SpecialFileError, FIFO kept. PR #385."
+context_for_next_session:
+  - "RESUMED_TWO_UNPUSHED_COMMITS_FROM_THE_12_01_AGENT_kept_unchanged_after_re_repro_probe_and_gates_function_bodies_match_rag_production_kit_443_445_by_ast_compare"
+  - "ORDER_IN_BOTH_WRITER_AND_PREFLIGHT_descriptor_alias_on_the_path_AS_GIVEN_then_symlink_resolve_then_passthrough_for_existing_non_regular_non_directory_then_the_old_refusals"
+  - "check_writable_NEVER_OPENS_THE_NODE_os_access_W_OK_for_device_or_fifo_socket_refused_from_stat_with_ENXIO_linux_EOPNOTSUPP_macos"
+  - "KNOWN_GAP_dev_tty_with_no_controlling_terminal_passes_the_preflight_and_fails_the_open_documented_in_the_docstring"
+  - "capture_demo_shutil_copy2_NOT_CHANGED_it_refuses_dev_null_and_a_fifo_loudly_and_never_replaces_the_node"
+  - "A_ZSH_LOOP_WITH_git_show_DOLLAR_ref_COLON_path_APPLIES_A_HISTORY_MODIFIER_AND_EMPTIES_THE_FILE_use_braces_and_check_wc_l_before_reading_a_probe_result"
+followups: []
+---
