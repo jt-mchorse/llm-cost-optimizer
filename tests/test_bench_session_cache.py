@@ -38,10 +38,8 @@ def test_each_test_gets_its_own_copy(
 
 
 def test_the_capture_pipeline_is_served_from_the_cache(tmp_path: Path, memoized_bench) -> None:
-    """Through `capture_demo`, whose `_import_bench_main` re-imports
-    `scripts.bench_savings` fresh: the import hook is what reaches it."""
-    if "scripts.capture_demo" in sys.modules:
-        del sys.modules["scripts.capture_demo"]
+    """Through `capture_demo`, which runs the same `scripts.bench_savings`
+    module the fixture patched (#384), so the one patch reaches it."""
     capture_demo = importlib.import_module("scripts.capture_demo")
     with redirect_stdout(io.StringIO()):
         rc = capture_demo.main(
