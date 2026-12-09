@@ -157,6 +157,7 @@ class TestCurrentFrontierEntries:
 
 
 _SHIPPED = (
+    "claude-fable-5-2",
     "claude-fable-5-1",
     "claude-opus-5-5",
     "claude-opus-5",
