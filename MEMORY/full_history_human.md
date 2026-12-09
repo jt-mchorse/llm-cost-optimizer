@@ -3450,3 +3450,30 @@ rag-production-kit version, re-ran the revert probe (30 of the 47 new tests
 fail against main's helper, 17 controls pass) and the gates, and shipped them
 unchanged. The suite is 2544 passed, 86 skipped on Python 3.11 and 3.12.
 PR #385.
+
+## 2026-12-09 — Claude Fable 5.2 has a pricing row (#386)
+
+The pricing table had no row for `claude-fable-5-2`, so
+`get_pricing("claude-fable-5-2")` raised `UnknownModelError` and
+`PromptCacheWrapper` could not be built for the current Fable model. Refusing
+an unknown model is deliberate (D-003); the gap was the missing row.
+
+The row is now in the table: $8.00 per million input tokens, cache hits at
+0.025 times that ($0.20), the usual 1.25x and 2x cache writes, and a 512-token
+minimum cacheable prefix. The price and the read multiplier come from
+Anthropic's pricing page and the minimum from the prompt-caching page, both
+fetched on 2026-12-09. The eleven older rows were compared with the same two
+pages that day and all match. Two comments in `pricing.py` still said the
+cache-read multiplier is the same for every model; four rows override it now,
+and the comments were corrected.
+
+The Claude Mythos ids were left out because the pricing page marks them
+limited availability, and Haiku 5.5 stays out under #318 because its price
+depends on prompt length.
+
+The code and tests were written by the 2026-12-07 session and never committed.
+This session re-read both pages, reproduced the refusal on main, re-ran the
+revert probe (5 tests fail against main's table: 4 of the 6 new ones and the
+existing lock that lists every shipped model; 2 new tests pass as controls)
+and the gates, and shipped the work with only the fetch date changed. The
+suite went from 2544 to 2550 passed, 86 skipped, on Python 3.11. PR #387.

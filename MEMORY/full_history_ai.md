@@ -3967,3 +3967,24 @@ context_for_next_session:
   - "A_ZSH_LOOP_WITH_git_show_DOLLAR_ref_COLON_path_APPLIES_A_HISTORY_MODIFIER_AND_EMPTIES_THE_FILE_use_braces_and_check_wc_l_before_reading_a_probe_result"
 followups: []
 ---
+
+---
+session: 2026-12-09T08:26Z
+issue: 386
+branch: session/2026-12-07-0824-issue-386
+focus: CLAUDE_FABLE_5_2_HAS_A_PRICING_ROW_AT_ITS_PUBLISHED_RATES_SO_GET_PRICING_AND_PROMPTCACHEWRAPPER_ACCEPT_THE_CURRENT_FABLE_MODEL
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 6
+  suite: "2550 passed 86 skipped, rc 0 (macOS 3.11 venv with [dev] only); origin/main 8292af9 measured the same day at 2544 passed 86 skipped; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 8292af9 (3.11): get_pricing('claude-fable-5-2') -> UnknownModelError. After: row is 8.00 per input MTok, cache_read_multiplier 0.025, min_cacheable_tokens 512; a wrapper built for it reports 7.80 dollars saved on 1M cache-read tokens. Rates read from platform.claude.com/docs/en/about-claude/pricing and the minimum from platform.claude.com/docs/en/build-with-claude/prompt-caching, both fetched 2026-12-09; the eleven older rows were compared with the same two pages and all match. Revert probe (pricing.py from origin/main, tests kept, pycache cleared): 5 red = 4 of the 6 new tests + the _SHIPPED lock in tests/test_pricing.py; 2 new tests green as controls. PR #387."
+context_for_next_session:
+  - "RESUMED_UNCOMMITTED_WORK_FROM_THE_12_07_AGENT_kept_after_re_reading_both_pages_only_the_fetch_date_in_the_comment_and_test_docstring_changed_to_12_09"
+  - "FOUR_ROWS_NOW_OVERRIDE_cache_read_multiplier_fable_5_2_and_5_1_at_0_025_opus_5_5_and_sonnet_5_5_at_0_05_the_module_docstring_and_the_table_comment_say_so"
+  - "MYTHOS_IDS_LEFT_OUT_the_pricing_page_marks_all_three_limited_availability_a_control_test_pins_that_they_are_still_refused"
+  - "HAIKU_5_5_STILL_OUT_UNDER_318_the_page_still_prices_it_in_two_tiers_by_prompt_length"
+  - "A_NEW_ROW_MUST_ALSO_JOIN_SHIPPED_IN_tests_test_pricing_py_the_lock_counts_ModelPricing_calls_in_the_table_source"
+followups: []
+---
