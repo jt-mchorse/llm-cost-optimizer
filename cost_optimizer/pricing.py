@@ -5,12 +5,15 @@ Anthropic prompt caching has two cost multipliers vs. baseline input price:
 - Cache **write** (a.k.a. cache creation): 1.25× the input rate for the
   default 5-minute TTL, 2× for a ``ttl: "1h"`` write (#271). This is the
   surcharge paid the first time a prefix is cached.
-- Cache **read** (a.k.a. cache hit): 0.10× the input rate. This is the
-  90%-discounted rate on subsequent reads of the cached prefix.
+- Cache **read** (a.k.a. cache hit): 0.10× the input rate on most models.
+  This is the 90%-discounted rate on subsequent reads of the cached prefix.
+  The newest models read for less: 0.05× on Opus 5.5 and Sonnet 5.5, 0.025×
+  on Fable 5.1 and Fable 5.2.
 
-The pricing is the model's standard *input* per-MTok price; the multipliers
-above apply uniformly across the current Claude family. Output tokens are
-unrelated to caching and intentionally not modeled here.
+The pricing is the model's standard *input* per-MTok price. The write
+multipliers are the same on every model in the table; the read multiplier is
+per model, so each row that differs from 0.10× states its own. Output tokens
+are unrelated to caching and intentionally not modeled here.
 
 Sources: https://docs.anthropic.com/en/docs/prompt-caching (verify at use
 time — these numbers move). The table below is a small, hand-curated set;
@@ -136,9 +139,11 @@ class ModelPricing:
 
 
 # Input $/MTok. Update when Anthropic publishes new pricing; the rule is
-# "cite the docs in the commit" rather than guess. The cache-write (1.25x)
-# and cache-read (0.10x) multipliers are the documented Anthropic defaults
-# (5-minute-TTL ephemeral caching) and ride on ModelPricing's field defaults.
+# "cite the docs in the commit" rather than guess. The cache-write multipliers
+# (1.25x for the 5-minute TTL, 2x for 1 hour) are the same on every row and
+# ride on ModelPricing's field defaults. The cache-read multiplier defaults to
+# 0.10x, which most rows use; the four rows whose published read rate is lower
+# (Fable 5.2, Fable 5.1, Opus 5.5, Sonnet 5.5) override it.
 #
 # All Anthropic entries are taken from the published-pricing reference
 # (current-models table, cached 2026-06-04): the whole Opus 4.6/4.7/4.8 family
@@ -161,12 +166,23 @@ class ModelPricing:
 # its cache hits at 0.05x, $0.10/MTok, under the same footnote as Opus 5.5. The
 # 2026-09-25 reference this row was first written from named only those two.
 #
+# Fable 5.2 was added 2026-12-09 (#386) from the same pricing page, fetched
+# that day: $8.00 per input MTok, cache hits $0.20/MTok, which the page's
+# footnote gives as 0.025x, the same multiplier as Fable 5.1. Its 512-token
+# minimum is from platform.claude.com/docs/en/build-with-claude/prompt-caching,
+# fetched the same day. Every other row was compared with both pages then and
+# matched. The Claude Mythos ids are left out: the page marks them limited
+# availability.
+#
 # `min_cacheable_tokens` is the minimum cacheable prefix from Anthropic's
 # prompt-caching reference (per-model table; checked 2026-10-07, #266):
 # 512 Fable 5 / Opus 5 family, 1024 Opus 4.8 / Sonnet 4.6, 2048 Opus 4.7,
 # 4096 Opus 4.6 / Haiku 4.5; 512 Fable 5.1 / Opus 5.5 / Opus 5 / Sonnet 5.5,
 # 1024 Sonnet 5 (#289).
 _PRICING: dict[str, ModelPricing] = {
+    "claude-fable-5-2": ModelPricing(
+        "claude-fable-5-2", 8.00, cache_read_multiplier=0.025, min_cacheable_tokens=512
+    ),
     "claude-fable-5-1": ModelPricing(
         "claude-fable-5-1", 10.00, cache_read_multiplier=0.025, min_cacheable_tokens=512
     ),
