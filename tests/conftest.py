@@ -138,40 +138,25 @@ def memoized_bench(
     anything else runs for real, so a test that varies the workload still
     measures it.
 
-    Two hooks, because `capture_demo._import_bench_main` deletes
-    `scripts.bench_savings` from `sys.modules` and re-imports it on every call:
-    a patch on the already-imported module object never reaches that fresh
-    copy. So `importlib.import_module` is wrapped too, and patches the fresh
-    module as it is created. `capture_demo` calls `importlib.import_module`
-    through the shared `importlib` module object, which is why this reaches it.
+    One patch on the one module object is enough: `capture_demo` imports
+    `scripts.bench_savings` the ordinary way, so it runs this same module
+    (#384). It used to delete the module from `sys.modules` and re-import it on
+    every call, and this fixture had to wrap `importlib.import_module` as well
+    to patch each fresh copy as it was created.
     """
     import copy
-    import importlib
 
     import scripts.bench_savings as bench
 
     calls = _BenchCalls()
+    real = bench.run_bench
 
-    def _memoize(module: Any) -> None:
-        real = module.run_bench
+    def run_bench(*, n: int = 500, seed: int = 0xC057) -> dict[str, Any]:
+        if (n, seed) == _CANONICAL_BENCH_KEY:
+            calls.cached += 1
+            return copy.deepcopy(canonical_bench_session)
+        calls.real += 1
+        return real(n=n, seed=seed)
 
-        def run_bench(*, n: int = 500, seed: int = 0xC057) -> dict[str, Any]:
-            if (n, seed) == _CANONICAL_BENCH_KEY:
-                calls.cached += 1
-                return copy.deepcopy(canonical_bench_session)
-            calls.real += 1
-            return real(n=n, seed=seed)
-
-        monkeypatch.setattr(module, "run_bench", run_bench)
-
-    _memoize(bench)
-    real_import = importlib.import_module
-
-    def import_module(name: str, package: str | None = None) -> Any:
-        module = real_import(name, package)
-        if name == "scripts.bench_savings":
-            _memoize(module)
-        return module
-
-    monkeypatch.setattr(importlib, "import_module", import_module)
+    monkeypatch.setattr(bench, "run_bench", run_bench)
     return calls

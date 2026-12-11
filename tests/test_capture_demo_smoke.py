@@ -24,9 +24,9 @@ pytestmark = pytest.mark.usefixtures("memoized_bench")
 
 
 def _load_capture_module():
-    """Load ``scripts/capture_demo.py`` as a fresh module.
+    """Import ``scripts/capture_demo.py`` under its one name.
 
-    Now genuinely the same mechanism the script's own ``_import_bench_main()``
+    Genuinely the same mechanism the script's own ``_import_bench_main()``
     uses (#201). The old loader claimed that and did something else: it put
     ``scripts/`` on ``sys.path`` and imported ``capture_demo`` bare, while
     ``_import_bench_main`` inserts only the **repo root** and imports
@@ -38,9 +38,10 @@ def _load_capture_module():
     repo_root = Path(__file__).resolve().parent.parent
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
-    # Fresh import so in-process invocations don't see stale module state,
-    # matching `_import_bench_main`'s `del sys.modules[...]` step.
-    sys.modules.pop("scripts.capture_demo", None)
+    # An ordinary import, as `_import_bench_main` now does (#384). This used
+    # to pop `scripts.capture_demo` from `sys.modules` first, which left the
+    # files that hold `from scripts import capture_demo` with a different
+    # module object from the one this returns.
     return importlib.import_module("scripts.capture_demo")
 
 

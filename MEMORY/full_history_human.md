@@ -3477,3 +3477,34 @@ revert probe (5 tests fail against main's table: 4 of the 6 new ones and the
 existing lock that lists every shipped model; 2 new tests pass as controls)
 and the gates, and shipped the work with only the fetch date changed. The
 suite went from 2544 to 2550 passed, 86 skipped, on Python 3.11. PR #387.
+
+## 2026-12-10 — `capture_demo` no longer replaces the bench module (#384)
+
+`test_a_non_utf8_out_stem_is_shown_escaped_in_the_report` failed whenever a
+`capture_demo` test ran before it, while the suite stayed green in its
+default order. `capture_demo._import_bench_main()` deleted
+`scripts.bench_savings` from `sys.modules` and imported it again on every
+call, so one file ended up as two module objects. A test that held `main`
+from the first and patched the second ran unpatched code.
+
+The delete was there "to avoid stale module state", but `bench_savings`
+keeps no state that a run changes, so the import is now an ordinary one.
+The smoke-test loader stopped popping `scripts.capture_demo` for the same
+reason, and the `memoized_bench` fixture lost the import hook it needed to
+patch each fresh copy. A new test file checks that `capture_demo` runs the
+module everyone else imported and scans `scripts/` and `tests/` for anything
+that removes or reloads a module.
+
+This is wider than the one-line fix the issue suggested (call `bench.main`
+in that one test), which would have left the same trap for the next test.
+
+With the four changed files restored from main, the issue's test order gives
+1 failed, 18 passed; on the branch 19 passed. With the same files restored
+and the new test file kept, 4 of its 13 cases fail and 9 pass; those 9 test
+the scanner on its own. The suite is 2563 passed, 86 skipped on Python 3.11,
+in the default order and with the test files in reverse order.
+
+The commit was written by the 2026-12-07 session and never pushed. This
+session rebased it on main, ran the probe and the gates, and shipped it
+unchanged. Whether the original failure ever occurred on Linux was not
+measured. PR #388.

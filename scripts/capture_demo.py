@@ -149,17 +149,26 @@ def _pause(seconds: float) -> None:
 
 
 def _import_bench_main():
-    """Fresh-import `scripts.bench_savings` and return its `main` callable.
+    """Import `scripts.bench_savings` and return its `main` callable.
 
     Mirrors the path-bootstrapping pattern in `tests/test_bench_savings.py`
     (which adds the repo root to `sys.path`, then `from scripts.bench_savings
-    import ...`). Fresh-imports avoid stale module state between
-    in-process invocations.
+    import ...`).
+
+    An ordinary import, so the module every other importer already holds is
+    the one that runs (#384). This used to delete `scripts.bench_savings` from
+    `sys.modules` first, "to avoid stale module state between in-process
+    invocations" — but `bench_savings` keeps no module-level state that a run
+    changes (its globals are constants and functions), so the delete bought
+    nothing and cost this: every call left two module objects for one file.
+    Whoever had imported `main` earlier kept the old one, `import
+    scripts.bench_savings` handed out the new one, and a patch applied to
+    either never reached the other. That is the two-objects-for-one-file
+    hazard D-016 removed for `tune_threshold`, produced at run time instead
+    of by an import spelling.
     """
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    if "scripts.bench_savings" in sys.modules:
-        del sys.modules["scripts.bench_savings"]
     mod = importlib.import_module("scripts.bench_savings")
     if not hasattr(mod, "main"):
         raise RuntimeError("scripts/bench_savings.py must expose a `main()` callable")

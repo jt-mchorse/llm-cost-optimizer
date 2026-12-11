@@ -3988,3 +3988,25 @@ context_for_next_session:
   - "A_NEW_ROW_MUST_ALSO_JOIN_SHIPPED_IN_tests_test_pricing_py_the_lock_counts_ModelPricing_calls_in_the_table_source"
 followups: []
 ---
+
+---
+session: 2026-12-10T08:35Z
+issue: 384
+branch: session/2026-12-07-0818-issue-384
+focus: CAPTURE_DEMO_DELETED_AND_REIMPORTED_SCRIPTS_BENCH_SAVINGS_ON_EVERY_CALL_SO_ONE_FILE_HAD_TWO_MODULE_OBJECTS_AND_A_PATCH_ON_ONE_MISSED_THE_OTHER_NOW_AN_ORDINARY_IMPORT
+phase: shipped
+delta:
+  files_changed: 5
+  tests_added: 13
+  suite: "2563 passed, 86 skipped on py3.11.14 (fresh venv, .[dev,dashboard]) in the default order and with test files in reverse alphabetical order; main 50e7f83 is 2550; ruff check + format + mypy clean"
+decisions_made: []
+measured: "macOS APFS py3.11.14. pytest tests/test_capture_demo_bad_input.py tests/test_bench_report_self_consistency.py with the four changed files from origin/main 50e7f83: 1 failed, 18 passed. On the branch: 19 passed. Revert probe (capture_demo.py, conftest.py, test_bench_session_cache.py, test_capture_demo_smoke.py from origin/main, new file kept, pycache cleared): 4 red, 9 green; the 9 test the scanner against source snippets and do not depend on the fix. PR #388."
+context_for_next_session:
+  - "_import_bench_main_IS_AN_ORDINARY_IMPORT_NOW_bench_savings_has_no_module_level_state_a_run_changes_so_the_delete_bought_nothing"
+  - "memoized_bench_PATCHES_run_bench_ON_THE_ONE_MODULE_OBJECT_the_importlib_import_module_wrapper_is_gone"
+  - "tests_test_scripts_modules_are_never_replaced_py_SCANS_scripts_AND_tests_FOR_del_pop_clear_delitem_ON_sys_modules_AND_importlib_reload_a_new_test_that_needs_a_fresh_module_will_trip_it"
+  - "WIDER_THAN_THE_ISSUES_ONE_LINE_SUGGESTION_ON_PURPOSE_calling_bench_main_in_the_one_test_would_leave_the_trap_for_the_next_test"
+  - "RESUMED_A_LOCAL_UNPUSHED_COMMIT_FROM_THE_2026_12_07_SESSION_rebased_on_main_kept_unchanged_an_older_local_attempt_from_12_02_92db70c_was_dropped"
+  - "NOT_VERIFIED_whether_the_reordered_pair_ever_failed_on_linux_ext4_and_py3_12_locally"
+followups: []
+---
