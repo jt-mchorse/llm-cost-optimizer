@@ -15,9 +15,14 @@ What this produces:
 
 The workload is **hermetic synthetic** with documented composition:
 
-- 60% "redundant" — paraphrases or repeats of 12 template prompts.
-  Both `PromptCacheWrapper` and `SemanticCache` should win here
-  because the underlying request text repeats.
+- 60% "redundant" — 12 template prompts, each in three phrasings (the
+  template itself and two prefixed variants), so 36 distinct strings
+  that repeat. At the bench's 0.95 threshold `SemanticCache` wins on
+  the *repeats* only: a hit on a redundant row is always a byte-identical
+  string seen before. The first sight of each of the 36 strings is a
+  miss, because `HashEmbedder` scores two phrasings of one template
+  between 0.41 and 0.84, below the threshold. The row measures exact
+  repetition, not paraphrase matching (#390).
 - 30% "easy" — short factual prompts the cheap model handles with
   high first-token confidence. The router should *not* escalate.
 - 10% "hard" — open-ended prompts with high first-token entropy.
@@ -50,6 +55,7 @@ import hashlib
 import json
 import math
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypedDict
@@ -107,9 +113,13 @@ REDUNDANT_TEMPLATES: tuple[str, ...] = (
     "How are recurring invoices generated?",
 )
 
-# Three paraphrases per template; index modulo 3 selects the paraphrase
-# slot. The HashEmbedder sees these as highly similar to the canonical
-# template because they share most n-grams.
+# Three phrasings per template; index modulo 3 selects the slot. They are
+# NOT cache hits for one another: at the bench's threshold the HashEmbedder
+# scores two phrasings of one template well below it (the measured range is
+# in the module docstring, pinned by tests/test_bench_semantic_hit_classes.py),
+# so each of the 36 strings misses once and then hits only its own exact
+# repeats (#390). This comment used to say the embedder "sees these as highly
+# similar", and nothing checked it.
 _PARAPHRASE_PREFIXES: tuple[str, ...] = (
     "",  # canonical
     "Briefly: ",
@@ -220,7 +230,8 @@ def _build_workload(n: int = 500, seed: int = 0xC057) -> list[WorkloadRow]:
 
     rows: list[WorkloadRow] = []
 
-    # Redundant — paraphrases of 12 templates so semantic+prompt cache hit.
+    # Redundant — 12 templates x 3 phrasings, cycled, so each of the 36
+    # strings repeats. The semantic cache hits on those exact repeats.
     for i in range(n_redundant):
         template_idx = i % len(REDUNDANT_TEMPLATES)
         paraphrase_idx = (i // len(REDUNDANT_TEMPLATES)) % len(_PARAPHRASE_PREFIXES)
@@ -240,7 +251,9 @@ def _build_workload(n: int = 500, seed: int = 0xC057) -> list[WorkloadRow]:
             )
         )
 
-    # Easy — short factual, never repeated, no cache wins.
+    # Easy — short factual; the `(q#N)` suffix makes every string unique, so
+    # no exact repeats. Two of them can still score at or above the threshold
+    # (none does in the default 500 rows).
     for i in range(n_easy):
         prompt = EASY_PROMPTS[i % len(EASY_PROMPTS)] + f" (q#{i})"
         rows.append(
@@ -257,7 +270,9 @@ def _build_workload(n: int = 500, seed: int = 0xC057) -> list[WorkloadRow]:
             )
         )
 
-    # Hard — open-ended, router escalates.
+    # Hard — open-ended, router escalates. Unique by the `(variant N)` suffix,
+    # but long enough that two of them can reach the threshold: in the default
+    # 500 rows one does (see `_replay_semantic_cache`).
     for i in range(n_hard):
         prompt = HARD_PROMPTS[i % len(HARD_PROMPTS)] + f" (variant {i})"
         rows.append(
@@ -518,47 +533,87 @@ def _run_prompt_cache(workload: list[WorkloadRow], baseline: StrategyResult) -> 
     )
 
 
+#: The semantic-cache row's similarity threshold (D-006 default).
+SEMANTIC_CACHE_THRESHOLD = 0.95
+
+
+@dataclass(frozen=True)
+class SemanticCacheOutcome:
+    """What the bench's semantic cache did with one workload row."""
+
+    row: WorkloadRow
+    hit: bool
+    #: Similarity of the nearest stored entry (0.0 against an empty cache).
+    similarity: float
+    #: On a hit, the prompt whose stored entry was served; `None` on a miss.
+    served_prompt: str | None
+
+
+def _replay_semantic_cache(workload: list[WorkloadRow]) -> Iterator[SemanticCacheOutcome]:
+    """Run `workload` through the bench's semantic cache, one outcome per row.
+
+    The published row is built from this replay, and so is the test that
+    classifies its hits (#390), so the two cannot describe different runs.
+    On the default 500 rows the 265 hits are 264 exact repeats of a string
+    already stored, 0 hits between two phrasings of one template, and 1 hit
+    between two different prompts: row `hard-0018`, "... (variant 18)", is
+    served the entry stored for "... (variant 34)" at a similarity of 0.95,
+    which only just meets the threshold.
+    """
+    cache = SemanticCache(
+        embedder=HashEmbedder(),
+        storage=InMemoryStorage(),
+        similarity_threshold=SEMANTIC_CACHE_THRESHOLD,
+    )
+    prompt_by_key: dict[str, str] = {}
+    for r in workload:
+        result = cache.lookup(r.prompt, model=CHEAP_MODEL)
+        if result.hit:
+            served = prompt_by_key[str(result.matched_record_key)]
+            yield SemanticCacheOutcome(r, True, result.similarity, served)
+            continue
+        # Miss → the caller pays for the model call, then the response is cached.
+        key = cache.put(
+            r.prompt,
+            payload={"response": "stub", "tokens": r.completion_tokens},
+            model=CHEAP_MODEL,
+            tags=(r.class_,),
+        )
+        prompt_by_key[key] = r.prompt
+        yield SemanticCacheOutcome(r, False, result.similarity, None)
+
+
 def _run_semantic_cache(workload: list[WorkloadRow], baseline: StrategyResult) -> StrategyResult:
     """Embedding-keyed response cache. Hit = skip the model call entirely.
 
     Threshold 0.95 (D-006 default). Tag the workload with row class so
     invalidation can hit one slice; we don't exercise invalidation in
     this run but the bookkeeping is real.
-    """
-    cache = SemanticCache(
-        embedder=HashEmbedder(),
-        storage=InMemoryStorage(),
-        similarity_threshold=0.95,
-    )
 
+    What the hits are is in `_replay_semantic_cache`: on this workload they
+    are exact repeats, not paraphrases.
+    """
     total = 0.0
     n_hits = 0
     n_misses = 0
     qualities = 0.0
-    for r in workload:
-        result = cache.lookup(r.prompt, model=CHEAP_MODEL)
-        if result.hit:
+    for outcome in _replay_semantic_cache(workload):
+        r = outcome.row
+        qualities += r.cheap_quality
+        if outcome.hit:
             # No model call; zero token spend on the cache hit.
             n_hits += 1
-            qualities += r.cheap_quality
             continue
-        # Miss → call the model (charge baseline cost), then write to cache.
+        # Miss → call the model (charge baseline cost).
         total += _dollars_input_only(r.prompt_tokens, model=CHEAP_MODEL)
         n_misses += 1
-        cache.put(
-            r.prompt,
-            payload={"response": "stub", "tokens": r.completion_tokens},
-            model=CHEAP_MODEL,
-            tags=(r.class_,),
-        )
-        qualities += r.cheap_quality
 
     n = len(workload)
     total_usd = round(total, 6)
     saved = _published_saved_usd(baseline, total_usd)
     pct = _saved_pct_or_none(saved, baseline)
     return StrategyResult(
-        strategy="semantic cache (HashEmbedder, threshold 0.95)",
+        strategy=f"semantic cache (HashEmbedder, threshold {SEMANTIC_CACHE_THRESHOLD})",
         n_rows=n,
         total_usd=total_usd,
         baseline_usd=baseline.total_usd,
@@ -801,7 +856,7 @@ def _cumulative_savings(workload: list[WorkloadRow], strategy: str) -> list[Cumu
     cache = SemanticCache(
         embedder=HashEmbedder(),
         storage=InMemoryStorage(),
-        similarity_threshold=0.95,
+        similarity_threshold=SEMANTIC_CACHE_THRESHOLD,
     )
     by_row_id = {r.row_id: r for r in workload}
     router = UncertaintyRouter(
