@@ -3508,3 +3508,38 @@ The commit was written by the 2026-12-07 session and never pushed. This
 session rebased it on main, ran the probe and the gates, and shipped it
 unchanged. Whether the original failure ever occurred on Linux was not
 measured. PR #388.
+
+## 2026-12-16 — `HashEmbedder` no longer gives two prompts one word apart the same vector (#389)
+
+`HashEmbedder` put each bigram of a prompt into one of 128 slots. The last
+word of a prompt is in exactly one bigram, so two prompts that differed only
+in the last word were the same vector whenever those two bigrams shared a
+slot, about one pair in 128. The cache then served the first prompt's
+response for the second at similarity 1.0. "What is the capital of India?"
+got Canada's answer.
+
+Each n-gram now adds +1 or -1 to four slots, with the slots and signs all
+read from its SHA-256. Four slots alone were measured first and were worse:
+no identical vectors, but more pairs above 0.95, because the extra increments
+pile onto slots both prompts already share. The signs make those overlaps
+cancel. Over 174,800 pairs that differ in one token, pairs at or above 0.95
+went from 1099 (all identical) to 35 (none identical). The single-slot guard
+now also catches a vector whose signed increments cancel to zero.
+
+The published savings bench changes. Its semantic-cache row had 280 hits, of
+which 16 were a row served a different row's entry; it now has 265 hits and
+one such hit left, and the saving goes from 56.2% to 53.2%. `docs/savings.*`
+were regenerated with the documented command and the README row follows.
+
+Two things for review, both in the PR body. For prompts of about 18 tokens
+or more that differ only in the last word, similarity near the 0.95
+threshold is noisier than before in both directions: at 18 tokens more pairs
+cross it (382 to 1123 of 19,900), at 20 and 24 tokens far fewer do (19,900
+to 1688 and to 11,377). And a cache persisted with the old layout will stop
+matching until its entries are rewritten; that was not run against a real
+Redis.
+
+With `semantic_cache.py` restored from main, 9 of the 17 new tests fail and
+8 pass as controls. The suite is 2580 passed, 86 skipped on Python 3.11 and
+3.12. The code was written by the 2026-12-15 session and left uncommitted;
+this session re-ran every measurement and shipped it unchanged. PR #391.

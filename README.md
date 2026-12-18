@@ -355,7 +355,7 @@ strategies so each row of the table is like-for-like):
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | baseline (no optimization, cheap model) | 500 | $0.0577 | $0.0000 | 0.0% | 0.886 | — |
 | prompt caching (system prefix) | 500 | $0.0577 | $0.0000 | 0.0% | 0.886 | 0 writes: 108-token prefix < 4096 minimum |
-| semantic cache (threshold 0.95) | 500 | $0.0253 | $0.0324 | 56.2% | 0.886 | 280 hits / 220 misses |
+| semantic cache (threshold 0.95) | 500 | $0.0270 | $0.0307 | 53.2% | 0.886 | 265 hits / 235 misses |
 | uncertainty router (entropy 1.5) | 500 | $0.0874 | $-0.0297 | -51.6% | 0.921 | 50 escalated (10%) |
 | batch API (discount 0.50×) | 500 | $0.0288 | $0.0288 | 50.0% | 0.886 | — |
 

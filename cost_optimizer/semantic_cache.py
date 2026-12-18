@@ -50,12 +50,19 @@ class Embedder(Protocol):
 
 HASH_EMBEDDING_DIM = 128
 
+#: Slots each n-gram contributes to in `HashEmbedder` (#389). SHA-256 has room
+#: for eight disjoint 4-byte windows; four is the same count the degenerate
+#: input branches already blend.
+_SLOTS_PER_NGRAM = 4
+
 
 class HashEmbedder:
     """Deterministic hash-based embedder. Dep-free, hermetic.
 
     Token-bag projection into a 128-dim space via SHA-256 hashing of token
-    n-grams. Not for production retrieval; production callers BYO via the
+    n-grams: each n-gram adds +1 or -1 to four slots, the slots and signs all
+    taken from its hash (#389). Components can therefore be negative. Not for
+    production retrieval; production callers BYO via the
     `Embedder` Protocol (Cohere, Voyage, OpenAI, sentence-transformers all
     conform with a one-line wrapper).
 
@@ -82,8 +89,8 @@ class HashEmbedder:
             raise TypeError("text must be a str")
         tokens = _tokenize(text)
         vec = [0.0] * HASH_EMBEDDING_DIM
-        # Bag-of-n-grams: for each n-gram, hash to a slot and increment.
-        # Slot is taken from the first 8 bytes of SHA-256.
+        # Bag-of-n-grams: each n-gram is hashed into several signed slots (see
+        # the loop below).
         ngrams = _ngrams(tokens, self.ngram)
         if not ngrams:
             # Degenerate input: fewer tokens than the n-gram width (an empty or
@@ -105,10 +112,28 @@ class HashEmbedder:
             h = hashlib.sha256(text.encode("utf-8")).digest()
             for i in range(0, 16, 4):  # 4 independent slots from 16 of the 32 bytes
                 vec[int.from_bytes(h[i : i + 4], "big") % HASH_EMBEDDING_DIM] += 1.0
+        # Each n-gram goes to `_SLOTS_PER_NGRAM` slots, one per disjoint 4-byte
+        # window of its SHA-256, and each increment carries a sign read from the
+        # top bit of the same window (the slot comes from the low bits) (#389).
+        #
+        # One slot per n-gram made two prompts that differ in one n-gram -- any
+        # two that differ only in the last word -- the *same vector* whenever
+        # those two n-grams shared a slot, about 1 pair in 128, and the cache
+        # served one prompt's response for the other at similarity 1.0. With
+        # four slots an identical vector needs every window to collide.
+        #
+        # The sign is what makes four slots an improvement rather than a trade.
+        # With 128 slots, unsigned increments keep landing on slots the two
+        # prompts already share, which inflates the common part of both vectors:
+        # measured over 174,800 one-token-apart pairs, four unsigned slots had
+        # no identical vectors left but 2564 pairs at or above 0.95, against
+        # 1099 for one slot. With signs those overlaps cancel on average, and
+        # the same population has 35.
         for ng in ngrams:
             h = hashlib.sha256(ng.encode("utf-8")).digest()
-            slot = int.from_bytes(h[:4], "big") % HASH_EMBEDDING_DIM
-            vec[slot] += 1.0
+            for i in range(0, 4 * _SLOTS_PER_NGRAM, 4):
+                window = int.from_bytes(h[i : i + 4], "big")
+                vec[window % HASH_EMBEDDING_DIM] += -1.0 if window >> 31 else 1.0
         # A vector with a *single* occupied slot is a unit basis vector: any two
         # such vectors that share that slot collide at cosine 1.0 regardless of
         # content, serving a false-positive hit (D-006/D-007). #98 fixed the
@@ -126,7 +151,17 @@ class HashEmbedder:
         # Identical inputs map to identical slots (cosine 1.0 preserved);
         # multi-slot vectors are untouched, so near-identical multi-word prompts
         # keep their similarity.
-        if sum(1 for v in vec if v) == 1:
+        #
+        # Since #389 an n-gram already occupies four slots, so this is rare: it
+        # takes a lone n-gram whose windows pair up on one or two slots. `<= 1`
+        # rather than `== 1` because signed increments can also cancel to an
+        # all-zero vector, which has no direction at all and would make even an
+        # exact repeat miss. The vector is rebuilt from the unsigned text slots
+        # instead of adding them to what is there: a one-word prompt's n-gram *is*
+        # its text, so the two hashes pick the same slots, and adding +1 to a
+        # slot holding -1 would cancel again.
+        if sum(1 for v in vec if v) <= 1:
+            vec = [0.0] * HASH_EMBEDDING_DIM
             h = hashlib.sha256(text.encode("utf-8")).digest()
             for i in range(0, 16, 4):  # 4 independent slots from 16 of the 32 bytes
                 vec[int.from_bytes(h[i : i + 4], "big") % HASH_EMBEDDING_DIM] += 1.0

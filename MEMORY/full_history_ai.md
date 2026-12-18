@@ -4010,3 +4010,27 @@ context_for_next_session:
   - "NOT_VERIFIED_whether_the_reordered_pair_ever_failed_on_linux_ext4_and_py3_12_locally"
 followups: []
 ---
+
+---
+session: 2026-12-16T08:25Z
+issue: 389
+branch: session/2026-12-15-0829-issue-389
+focus: HASHEMBEDDER_PUT_EACH_BIGRAM_IN_ONE_OF_128_SLOTS_SO_TWO_PROMPTS_ONE_LAST_WORD_APART_WERE_THE_SAME_VECTOR_ABOUT_1_PAIR_IN_128_NOW_FOUR_SIGNED_SLOTS_PER_NGRAM
+phase: shipped
+delta:
+  files_changed: 5
+  tests_added: 17
+  suite: "2580 passed, 86 skipped on py3.11.14 and py3.12.12 (macOS venvs, .[dev,dashboard]), before and after committing; main 957e672 is 2563; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 957e672 (3.11): the issue's three pairs hit at 1.0, France/Peru misses at 0.875; 3 of 300 capital-of-X pairs identical; bench 236 distinct prompts -> 220 distinct vectors. After: all four miss (0.8524, 0.8846, 0.8524, 0.7917), 0 of 300 at or above 0.95 (max 0.9231), 236 -> 236. Over 174,800 one-token-apart pairs, at-or-above-0.95 / identical: 1 slot 1099/1099, 2 unsigned 1160/13, 4 unsigned 2564/0, 4 signed 35/0. Bench replay exact/paraphrase/different-prompt hits: 264/0/16 before, 264/0/1 after. docs/savings semantic-cache row 280 hits 56.2 percent saved -> 265 hits 53.2 percent. Last-word-changed pairs at or above 0.95 of 19,900: 12 tokens 170 -> 22, 18 tokens 382 -> 1123, 20 tokens 19900 -> 1688, 24 tokens 19900 -> 11377. Revert probe (semantic_cache.py from origin/main, pycache cleared): 9 red / 8 green controls. PR #391."
+context_for_next_session:
+  - "RESUMED_UNCOMMITTED_WORK_FROM_THE_12_15_AGENT_kept_unchanged_after_re_running_the_repro_the_design_table_the_regeneration_and_the_probe"
+  - "EACH_NGRAM_ADDS_PLUS_OR_MINUS_ONE_TO_FOUR_SLOTS_slot_from_the_low_bits_and_sign_from_the_top_bit_of_each_disjoint_4_byte_sha256_window_components_can_be_negative"
+  - "UNSIGNED_EXTRA_SLOTS_ALONE_MAKE_IT_WORSE_ABOVE_0_95_with_128_slots_the_increments_pile_onto_shared_slots_the_sign_is_what_cancels_them"
+  - "THE_SINGLE_SLOT_GUARD_IS_NOW_LESS_OR_EQUAL_ONE_AND_REBUILDS_THE_VECTOR_signed_increments_can_cancel_to_zero_two_searched_inputs_pin_it_and_go_red_if_only_the_guard_is_reverted"
+  - "ONE_DIFFERENT_PROMPT_HIT_REMAINS_IN_THE_BENCH_AT_0_95_and_paraphrases_still_never_hit_that_is_390"
+  - "NEAR_THE_THRESHOLD_SIMILARITY_IS_NOISIER_IN_BOTH_DIRECTIONS_for_prompts_of_about_18_or_more_tokens_flagged_in_the_PR_body_for_review_not_recorded_as_a_decision"
+  - "NOT_VERIFIED_a_RedisStorage_cache_written_with_the_old_layout_will_stop_matching_until_rewritten_no_real_redis_was_run"
+  - "docs_threshold_demo_json_and_savings_workload_json_do_not_depend_on_the_embedder_regenerated_byte_identical"
+followups: []
+---
