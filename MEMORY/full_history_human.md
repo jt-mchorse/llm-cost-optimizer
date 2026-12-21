@@ -3581,3 +3581,28 @@ With the script and the README restored from main, 14 of the 16 new tests
 fail and 2 pass as controls. The suite is 2596 passed, 86 skipped on Python
 3.11 and 3.12. Left alone: `docs/architecture.md` still quotes 56% for this
 row. PR #392.
+
+## 2026-12-21 — the architecture doc quotes the savings the bench publishes (#393)
+
+`docs/architecture.md` said the semantic cache saves 56% and that the
+router costs 155% more than baseline. The bench, the README table and
+`docs/savings.md` say 53.2% and -51.6%. The 56% was the figure before #391
+regenerated the bench; the -155% predates the Opus price correction. Both
+sentences are corrected. No published number changed: the bench regenerates
+`docs/savings.json` byte-identical.
+
+A new test rebuilds each layer section's savings sentence from
+`docs/savings.json` (caching 0%, semantic cache, router saving, escalation
+rate and quality, batch 50%), so the next regeneration that moves a row
+fails until the doc moves with it.
+
+The same section, and the README, said two paraphrased prompts "hit the
+same entry". With the shipped `HashEmbedder` at the default 0.95 the pair
+the doc names scores 0.05 and misses. Both places now say the claim
+depends on the embedder, and the test measures that pair.
+
+With the two docs restored from main, 6 of the 11 new tests fail and the 5
+controls pass. Suite: 2607 passed, 86 skipped on Python 3.12. Not filed: a
+hunt note that batch rows which used prompt caching are priced on
+uncached input tokens only; it was shown with a fake client, not the live
+API. PR #394.

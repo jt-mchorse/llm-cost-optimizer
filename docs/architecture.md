@@ -137,13 +137,18 @@ runtime stack and almost everything else flows through it.
 
 **What it does.** Embedding-keyed near-duplicate cache that sits in
 front of the wrapper. Two paraphrased prompts ("how do I refund a
-charge?" and "I need a refund — how?") hit the same entry; a new
-model call only happens when the request is genuinely novel.
+charge?" and "I need a refund — how?") hit the same entry when the
+embedder scores them at or above the threshold; a new model call only
+happens when the request is genuinely novel. That depends on the
+embedder: the dep-free `HashEmbedder` is lexical, scores that pair 0.05,
+and misses at the default 0.95 (#393). It matches repeats and
+near-identical strings; paraphrase matching needs a BYO embedding model.
 
 **What it costs.** One embedding call per lookup (HashEmbedder is
 dep-free and free; BYO embedders incur their own per-call cost). One
-storage round-trip. Worked savings: 56% on the same 500-row workload
-when ~60% of rows are redundant.
+storage round-trip. Worked savings: 53.2% on the same 500-row workload
+when ~60% of rows are redundant (every redundant hit there is an exact
+repeat, #390).
 
 ```mermaid
 flowchart LR
@@ -216,7 +221,7 @@ over first-token logprobs from the cheap response) and
 
 **What it costs.** One extra signal evaluation per cheap response. On
 the synthetic workload escalation rate was 10% (50/500); cost is
-*higher* than baseline (-155%) by design — the router buys quality,
+*higher* than baseline (-51.6%) by design — the router buys quality,
 not dollars. Mean quality on that workload went from 0.886 → 0.921.
 
 ```mermaid

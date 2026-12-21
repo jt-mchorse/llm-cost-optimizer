@@ -101,8 +101,12 @@ If you're testing locally without an API key, the wrapper works against any obje
 
 The second layer is a **semantic response cache** — keyed by embedding
 similarity, not exact-match on the prompt string. Two paraphrased
-prompts hit the same entry; a new model call only happens when the
-incoming request really is novel.
+prompts hit the same entry when the embedder scores them at or above the
+threshold; a new model call only happens when the incoming request
+really is novel. The dependency-free `HashEmbedder` is lexical: it
+matches repeats and near-identical strings, not paraphrases ("how do I
+refund a charge?" / "I need a refund — how?" scores 0.05), so paraphrase
+matching needs your own embedding model (#393).
 
 Two pluggable Protocols (D-004), parallel to the patterns in
 `rag-production-kit` and `llm-eval-harness`:

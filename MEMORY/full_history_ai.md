@@ -4058,3 +4058,24 @@ context_for_next_session:
   - "NOT_VERIFIED_on_linux_before_the_PR_ran_in_CI"
 followups: []
 ---
+
+---
+session: 2026-12-21T08:31Z
+issue: 393
+branch: session/2026-12-21-0825-issue-393
+focus: ARCHITECTURE_DOC_QUOTED_56_PERCENT_AND_MINUS_155_PERCENT_FOR_ROWS_THE_BENCH_PUBLISHES_AS_53_2_AND_MINUS_51_6_CORRECTED_AND_LOCKED_TO_SAVINGS_JSON
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 11
+  suite: "2607 passed, 86 skipped on 3.12; 2578 passed, 107 skipped on 3.11 in a [dev]-only venv"
+decisions_made: []
+measured: "origin/main e4328a1, py3.11 macOS: bench_savings.py --dry regenerates docs/savings.json byte-identical and prints semantic cache 53.2%, router -51.6%; docs/architecture.md said 56% and -155%. SemanticCache(HashEmbedder, 0.95) on the doc's paraphrase pair: similarity 0.0503, miss. Revert of the two docs: 6 of 11 new tests red, 5 controls green."
+context_for_next_session:
+  - "tests/test_architecture_doc_savings_figures.py_REBUILDS_EACH_LAYER_SECTIONS_SAVINGS_SENTENCE_FROM_docs/savings.json;_A_BENCH_REGENERATION_THAT_MOVES_A_ROW_FAILS_THERE_UNTIL_THE_SENTENCE_MOVES"
+  - "A_NEW_Worked_savings_SENTENCE_IN_architecture.md_MUST_BE_ADDED_TO_THAT_FILE;_THE_COUNT_IS_PINNED_AT_2"
+  - "PARAPHRASE_SENTENCE_IN_README_AND_ARCHITECTURE_NOW_SAYS_IT_DEPENDS_ON_THE_EMBEDDER;_HashEmbedder_SCORES_THE_NAMED_PAIR_0.05"
+  - "NOT_FILED:_A_HUNT_NOTE_THAT_BATCH_ROWS_WHICH_USED_PROMPT_CACHING_ARE_PRICED_ON_usage.input_tokens_ONLY_(batch.py);_SHOWN_WITH_A_FAKE_CLIENT,_NOT_THE_LIVE_API"
+  - "pytest_-q_ON_TOP_OF_THE_REPOS_addopts_-q_SUPPRESSES_THE_SUMMARY_LINE;_RUN_THE_GATE_WITHOUT_AN_EXTRA_-q"
+followups: []
+---
