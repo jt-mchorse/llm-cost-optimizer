@@ -4034,3 +4034,27 @@ context_for_next_session:
   - "docs_threshold_demo_json_and_savings_workload_json_do_not_depend_on_the_embedder_regenerated_byte_identical"
 followups: []
 ---
+
+---
+session: 2026-12-18T08:40Z
+issue: 390
+branch: session/2026-12-18-0827-issue-390
+focus: THE_SAVINGS_BENCH_AND_README_CALLED_THE_REDUNDANT_ROWS_PARAPHRASES_THE_SEMANTIC_CACHE_MATCHES_BUT_AT_0_95_EVERY_REDUNDANT_HIT_IS_AN_EXACT_REPEAT_PROSE_CORRECTED_AND_EVERY_HIT_CLASSIFIED_BY_A_TEST
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 16
+  suite: "2596 passed, 86 skipped on py3.11 and py3.12 (fresh macOS venvs, .[dev,dashboard]), before and after committing; main cd85964 is 2580; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main cd85964 and the branch, py3.11 and py3.12, bench replay of 500 rows at threshold 0.95: 265 hits = 264 exact repeats + 0 same-template paraphrase hits + 1 different-prompt hit; 235 misses, 36 of them the first sight of each redundant string. The different-prompt hit is hard-0018, variant 18 served the entry for variant 34, similarity 0.9500000000000002 on 3.11 and 0.9500000000000001 on 3.12. Two phrasings of one template as the cache scores them: 0.4108 to 0.8433 over 36 pairs, 0.4880 to 0.8433 over the 24 pairs against the canonical template. Bare-prompt cosine of those 24 pairs is 0.6202 to 0.9428 and is not what the cache compares. Different-prompt hits at n 500/1000/2000/5000: 1/1/9/33. docs/savings.* regenerated with the documented command are byte-identical. Revert probe (bench_savings.py and README.md from origin/main, pycache cleared): 14 red / 2 green controls. PR #392."
+context_for_next_session:
+  - "_replay_semantic_cache_IS_THE_ONE_REPLAY_BEHIND_THE_PUBLISHED_ROW_it_yields_row_hit_similarity_served_prompt_and_run_semantic_cache_consumes_it"
+  - "SEMANTIC_CACHE_THRESHOLD_REPLACES_THREE_0_95_LITERALS_in_bench_savings_the_strategy_label_is_built_from_it_and_a_test_pins_the_label_text"
+  - "tests_test_bench_semantic_hit_classes_py_PINS_264_0_1_AND_THE_IDENTITY_OF_hard_0018_any_embedder_threshold_or_workload_change_that_moves_a_hit_fails_there_and_names_the_rows"
+  - "THE_SAME_TEST_BUILDS_THE_README_AND_DOCSTRING_SENTENCES_FROM_THE_MEASURED_COUNTS_so_rewording_the_note_needs_the_test_fragments_updated"
+  - "MEASURE_PARAPHRASE_SIMILARITY_THROUGH_SemanticCache_NOT_HashEmbedder_embed_the_cache_embeds_a_model_scoped_string_and_the_bare_cosine_is_about_0_1_higher"
+  - "THE_ONE_DIFFERENT_PROMPT_HIT_SITS_ON_THE_THRESHOLD_UP_TO_FLOAT_ROUNDING_it_was_pinned_not_removed_removing_it_is_a_maintainer_call_with_267_and_295"
+  - "NOT_CHANGED_docs_architecture_md_section_2_still_says_worked_savings_56_percent_the_row_is_53_2_since_391"
+  - "NOT_VERIFIED_on_linux_before_the_PR_ran_in_CI"
+followups: []
+---

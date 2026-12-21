@@ -330,9 +330,9 @@ savings table + cumulative-savings series is what the operator opens
 to compare options.
 
 The workload is **hermetic synthetic** (D-012): 500 rows, deterministic,
-60% redundant template paraphrases / 30% easy factual / 10% hard
-open-ended. All token counts and first-token logprobs are canned in
-the committed `docs/savings_workload.json` so the run is bit-for-bit
+60% redundant (12 templates in 3 phrasings each, repeated) / 30% easy
+factual / 10% hard open-ended. All token counts and first-token logprobs
+are canned in the committed `docs/savings_workload.json` so the run is bit-for-bit
 reproducible; the pricing math is the real `cost_optimizer.pricing`
 table (`claude-haiku-4-5` @ $1/MTok input, `claude-opus-4-7` @ $5/MTok
 input) and the real `BATCH_DISCOUNT_FACTOR`. No fabricated numbers.
@@ -371,6 +371,20 @@ A few honest notes the README leads with rather than buries:
   499 reads, a saving the API could not have produced (#266). Caching pays
   on a long shared prefix: the bench's math for that case is pinned by
   `tests/test_bench_savings.py`.
+- **The semantic-cache row measures exact repeats, not paraphrase
+  matching.** Of its 265 hits, 264 are exact repeats of a prompt string the
+  cache had already stored, 0 are hits between two phrasings of the same
+  template, and 1 is a hit between two different prompts. The redundant
+  rows are 36 distinct strings; the first sight of each is a miss, because
+  the in-repo `HashEmbedder` scores two phrasings of one template between
+  0.41 and 0.84, below the 0.95 threshold. The one different-prompt hit is
+  row `hard-0018`: "Compare three competing theories of consciousness with
+  citations. (variant 18)" is served the response stored for "(variant 34)"
+  at a similarity of 0.95, which only just meets the threshold. That is a
+  wrong answer counted as a saving, and it is in the 53.2%. This section
+  used to call the redundant rows "template paraphrases" beside a hit count
+  that contained no paraphrase hit (#390);
+  `tests/test_bench_semantic_hit_classes.py` now classifies every hit.
 - **The uncertainty router shows a *negative* dollar saving** against the
   cheap-on-everything baseline — that's the design. The router *spends
   more* to buy higher quality on hard rows (mean quality 0.886 → 0.921).

@@ -3543,3 +3543,41 @@ With `semantic_cache.py` restored from main, 9 of the 17 new tests fail and
 8 pass as controls. The suite is 2580 passed, 86 skipped on Python 3.11 and
 3.12. The code was written by the 2026-12-15 session and left uncommitted;
 this session re-ran every measurement and shipped it unchanged. PR #391.
+
+## 2026-12-18 — The savings bench says its semantic-cache hits are exact repeats (#390)
+
+The bench script and the README described the workload's redundant rows as
+paraphrases that the semantic cache matches. At the bench's 0.95 threshold
+it matches none. Replaying the 500 rows and comparing each hit's stored
+prompt with the prompt looked up gives 265 hits: 264 exact repeats of a
+string already stored, 0 hits between two phrasings of one template, and 1
+hit between two different prompts. The redundant rows are 36 distinct
+strings, and each misses the first time it is seen, because the hash
+embedder scores two phrasings of one template between 0.41 and 0.84.
+
+The issue offered two fixes. This session took the first: the prose now
+says what the row measures. The workload, the phrasings, the threshold and
+the embedder are unchanged, and so is every published number;
+`docs/savings.*` regenerated with the documented command are byte-identical.
+
+The one different-prompt hit is row `hard-0018`, "(variant 18)" served the
+entry for "(variant 34)". Its similarity is 0.95 up to float rounding, so
+it meets the threshold with nothing to spare. The issue asked for a test
+that fails on any such hit. Since one exists, the test pins it by identity
+and the README says the 53.2% includes it. Removing it would mean changing
+the embedder, the threshold or the workload, which is a maintainer's call.
+
+The replay behind the row is now one generator that also reports which
+stored prompt served each hit, so the new test classifies the published
+row's own hits. It also builds the README's and the docstrings' sentences
+from the measured counts and fails if they disagree.
+
+One thing learned on the way: paraphrase similarity has to be measured
+through the cache, which embeds a model-scoped string. The bare embedder
+gives values about 0.1 higher (up to 0.94), which would have been the wrong
+number to publish.
+
+With the script and the README restored from main, 14 of the 16 new tests
+fail and 2 pass as controls. The suite is 2596 passed, 86 skipped on Python
+3.11 and 3.12. Left alone: `docs/architecture.md` still quotes 56% for this
+row. PR #392.
