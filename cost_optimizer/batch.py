@@ -418,15 +418,29 @@ def _validate_job_id(job_id: str) -> None:
     production. A non-``str`` was a raw ``TypeError`` in-memory when unhashable
     and was sent as its ``str()`` by the SDK (#366). Each is an input error,
     refused the same way ``submit``'s are.
+
+    The SDK also reads a path segment the way a server that drops ``;`` and
+    the rest of the segment would: ``..;x`` and ``.;v=1`` count as ``..`` and
+    ``.``, and an id starting with ``;`` (``;x``, ``;``) would end up empty, so
+    it refuses those too (measured on anthropic 2.24.0, #396). The rule here is
+    therefore on the part before the first ``;``. A ``;`` later in the id
+    (``a;b``) is sent, and so is a percent-encoded dot (``%2e%2e``): the SDK
+    encodes the ``%`` itself, so the server sees the literal text, not ``..``.
     """
     if not isinstance(job_id, str):
         raise ValueError(f"job_id must be a non-empty string; got {type(job_id).__name__}")
     if not job_id:
         raise ValueError("job_id must be a non-empty string")
     # The id is a URL path segment on `AnthropicBatchBackend`; the SDK refuses
-    # these two outright rather than letting the path resolve upward.
-    if job_id in (".", ".."):
-        raise ValueError(f"job_id must not be a '.' or '..' path segment; got {job_id!r}")
+    # these outright rather than letting the path resolve upward, and judges
+    # the segment by what is left once ';' and everything after it is dropped.
+    head = job_id.partition(";")[0]
+    if not head:
+        raise ValueError(f"job_id must not start with ';'; got {job_id!r}")
+    if head in (".", ".."):
+        raise ValueError(
+            f"job_id must not be a '.' or '..' path segment, alone or before a ';'; got {job_id!r}"
+        )
     try:
         job_id.encode("utf-8")
     except UnicodeEncodeError as e:
