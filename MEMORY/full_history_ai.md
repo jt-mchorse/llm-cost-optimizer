@@ -4079,3 +4079,24 @@ context_for_next_session:
   - "pytest_-q_ON_TOP_OF_THE_REPOS_addopts_-q_SUPPRESSES_THE_SUMMARY_LINE;_RUN_THE_GATE_WITHOUT_AN_EXTRA_-q"
 followups: []
 ---
+
+---
+session: 2026-12-22T08:50Z
+issue: 396
+branch: session/2026-12-22-0836-issue-396
+focus: A_JOB_ID_STARTING_WITH_SEMICOLON_OR_A_DOT_SEGMENT_FOLLOWED_BY_SEMICOLON_WAS_JOBNOTFOUND_IN_MEMORY_AND_THE_SDKS_OWN_VALUEERROR_IN_PRODUCTION_VALIDATE_JOB_ID_NOW_REFUSES_IT_ON_BOTH
+phase: shipped
+delta:
+  files_changed: 3
+  tests_added: 88
+  suite: "2675 passed, 106 skipped on 3.11 and 3.12 with .[dev,dashboard]; 2753 passed, 20 skipped on 3.11 and 3.12 with .[dev,anthropic]; all macOS, after committing; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main fff1c40, anthropic 2.24.0, local 404 socket server, py3.11 and py3.12: of 32 ids x poll/results, 12 rows disagreed (the ids ;x ; ..;x .;v=1 .; ..; were JobNotFound in-memory and the SDK's ValueError with nothing sent). After: 0 of 64 disagree; a;b a; %2e%2e %2E %2e;x '. ' ' ..' ... ..x are JobNotFound on both and sent. %2e%2e goes on the wire as %252e%252e. _validate_job_id against the SDK's path_template over 271452 generated ids: 24663 disagreements before, 0 after. Revert probe (batch.py and README.md from origin/main, pycache cleared), 3.11: 48 red / 40 green controls with the anthropic extra; 36 red / 32 green controls / 20 skipped without it. tests/test_batch_job_id_parity.py with the extra: 206 passed, 0 skipped. PR #397."
+context_for_next_session:
+  - "THE_JOB_ID_RULE_IS_ON_job_id.partition(';')[0]:_EMPTY,_'.'_OR_'..'_IS_REFUSED;_IT_MIRRORS_anthropic/_utils/_path.py_AS_OF_2.24.0"
+  - "THE_REAL_SDK_ARM_OF_tests/test_batch_job_id_parity.py_SKIPS_IN_CI;_RUN_IT_IN_A_.[dev,anthropic]_VENV_AFTER_ANY_SDK_BUMP,_THAT_IS_HOW_THIS_SPLIT_WENT_UNSEEN"
+  - "THE_REAL_SDK_REFUSED_TEST_NOW_ASSERTS_THE_MESSAGE_STARTS_WITH_'job_id must';_THE_SDKS_OWN_MESSAGE_STARTS_'Constructed path'"
+  - "THE_WIRE_SERVER_IN_THE_TESTS_ANSWERS_200,_SO_THE_SDK_ARM_PROVES_AN_ID_IS_SENT,_NOT_THAT_IT_IS_JobNotFound;_THE_404_TABLE_WAS_A_SCRATCH_SCRIPT,_NOT_A_TEST"
+  - "NOT_VERIFIED:_LINUX,_AND_ANY_SDK_VERSION_OTHER_THAN_2.24.0"
+followups: []
+---
