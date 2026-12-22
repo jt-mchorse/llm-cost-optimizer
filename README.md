@@ -299,7 +299,7 @@ verdicts side by side. Five cells diverged. Where they stand now:
 | `submit`: `idempotency_key` not a `str`, or not visible ASCII with inner spaces | `ValueError` | `ValueError` (before the network call) |
 | `submit`: `user` / `system` / `model` with no UTF-8 encoding (a lone surrogate), as a string or anywhere inside content blocks | `ValueError` | `ValueError` (before the network call) |
 | `poll` / `results`: unknown `job_id` | `JobNotFound` | `JobNotFound` |
-| `poll` / `results`: `job_id` not a `str`, empty, `.`/`..`, or with no UTF-8 encoding | `ValueError` | `ValueError` (before the network call) |
+| `poll` / `results`: `job_id` not a `str`, empty, `.`/`..` (alone or before a `;`), starting with `;`, or with no UTF-8 encoding | `ValueError` | `ValueError` (before the network call) |
 | `poll`: any non-404 SDK failure | n/a | propagates unchanged |
 | `submit`: same key, different payload | `IdempotencyConflict` | not detected (#199) |
 | `poll`: `.idempotency_key` | the caller's key | `''` (#199) |
@@ -325,6 +325,10 @@ A `job_id` that cannot name any job (empty, a `.`/`..` path segment,
 not a `str`, or with a lone surrogate) used to be `JobNotFound` in-memory
 and the SDK's own client-side error in production; it is now a
 `ValueError` on both, and an unknown id is still `JobNotFound` (#366).
+The SDK judges the id by what is left once a `;` and everything after it
+is dropped, so `..;x`, `.;v=1` and an id starting with `;` are refused the
+same way; `a;b` and a percent-encoded `%2e%2e` are sent as written and are
+`JobNotFound` when unknown (#396).
 
 ## Savings dashboard (#5)
 

@@ -3606,3 +3606,32 @@ controls pass. Suite: 2607 passed, 86 skipped on Python 3.12. Not filed: a
 hunt note that batch rows which used prompt caching are priced on
 uncached input tokens only; it was shown with a fake client, not the live
 API. PR #394.
+
+## 2026-12-22 — a `job_id` the SDK reads as empty or a dot-segment is refused on both backends (#396)
+
+#366 made `poll` and `results` refuse a `job_id` of `.` or `..` on both
+batch backends, because the real SDK refuses those before sending
+anything. The SDK has since widened that rule: it judges a path segment
+by the part before the first `;`, and refuses a segment that starts with
+`;`. So `;x`, `..;x` and `.;v=1` were `JobNotFound` on the in-memory
+backend and the SDK's own `ValueError` in production. Measured with
+anthropic 2.24.0 against a local server that answers 404, 12 of 64
+`poll`/`results` rows disagreed.
+
+`_validate_job_id` now applies its rule to the part of the id before the
+first `;`: if that part is empty, `.` or `..`, the id is a `ValueError`
+on both backends. After the change 0 of 64 rows disagree. `a;b`, `...`
+and a percent-encoded `%2e%2e` are still sent and are still
+`JobNotFound` when unknown; the SDK encodes the `%`, so the server never
+sees `..`. A comparison with the SDK's own path check over 271,452
+generated ids went from 24,663 disagreements to 0. The README parity row
+and paragraph name the new shapes.
+
+The parity test gained 88 cases. With `batch.py` restored from main and
+the `anthropic` extra installed, 48 fail and the 40 controls pass;
+without the extra, 36 fail, 32 controls pass and 20 skip. Suite: 2675
+passed, 106 skipped with what CI installs, and 2753 passed, 20 skipped
+with the `anthropic` extra, on Python 3.11 and 3.12. The real-SDK half of
+the test does not run in CI, which is how this went unseen; it needs a
+run in a venv with the extra after an SDK bump. Not verified on Linux or
+on other SDK versions. PR #397.
