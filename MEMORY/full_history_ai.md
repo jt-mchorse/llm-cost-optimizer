@@ -4100,3 +4100,25 @@ context_for_next_session:
   - "NOT_VERIFIED:_LINUX,_AND_ANY_SDK_VERSION_OTHER_THAN_2.24.0"
 followups: []
 ---
+
+---
+session: 2026-12-23T08:43Z
+issue: 398
+branch: session/2026-12-23-0830-issue-398
+focus: WITH_STDERR_CLOSED_THE_THREE_SCRIPTS_PRINTED_THEIR_ERROR_LINES_AND_ARGPARSE_USAGE_TO_STDOUT_MAIN_NOW_RUNS_INSIDE_standing_in_for_a_missing_stderr
+phase: shipped
+delta:
+  files_changed: 6
+  tests_added: 35
+  suite: "2710 passed, 106 skipped on py3.11 and py3.12 (fresh macOS venvs, .[dev,dashboard]), before and after committing; main 691919b is 2675; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main 691919b, py3.11 macOS, stdout bytes under 2>/dev/null / 2>&-, exit 2 in both modes: bench --n 0 0/47, --no-dry 0/232, --bogus 0/106; tune --thresholds x 0/104, --out /dev/stdout 0/110, --bogus 0/228; capture --pause-seconds inf 0/49, --bogus 0/195, bench refusing inside capture 206/362. After: 0/0 for every one and 206/206 for the last; success runs and --help unchanged. Under 2>&- on main the temp file behind every bench and sweep artifact, the two files capture copies and streamlit.log were opened on descriptor 2; after, only the null device. The --launch-streamlit child has the log on descriptors 1 and 2 in both modes, before and after. The browser child inherited a closed descriptor 2 before and the null device after. Revert probe (5 source files from origin/main, pycache cleared): 25 red / 10 green controls. New test file: 36 child processes, 4.9 s on 3.11, 4.25 s on 3.12. PR #399."
+context_for_next_session:
+  - "main_IN_EACH_SCRIPT_IS_A_THIN_FUNCTION_AROUND__main_WITH_A_with_BLOCK;_A_DECORATOR_BREAKS_tests/test_scripts_modules_are_never_replaced.py_BECAUSE_main.__globals___BECOMES_contextlibs"
+  - "A_NEW_SCRIPT_WITH_A_main_MUST_WRAP_ITS_BODY_IN_standing_in_for_a_missing_stderr_(IMPORTED_FROM_scripts._io);_NOTHING_ENFORCES_THAT_BY_AST"
+  - "scripts/capture_demo.py_NOW_INSERTS_THE_REPO_ROOT_ON_sys.path_AT_IMPORT_AND_IMPORTS_scripts._io_AT_MODULE_LEVEL"
+  - "A_FULL_capture_demo_RUN_IS_NOT_A_DIFFERENTIAL_ROW:_IT_COSTS_ABOUT_2.5_S_PER_CHILD_AND_THE_CI_JOB_IS_TIME_LIMITED;_ONE_RUN_UNDER_A_CLOSED_DESCRIPTOR_2_IS_IN_THE_STREAMLIT_TEST"
+  - "A_REVERT_PROBE_THAT_PASSES_THE_FILE_LIST_IN_AN_UNQUOTED_ZSH_VARIABLE_REVERTS_NOTHING_AND_REPORTS_ALL_GREEN;_CHECK_git_status_AFTER_THE_CHECKOUT"
+  - "NOT_VERIFIED:_LINUX_BEFORE_CI_RAN_ON_THE_PR,_AND_WINDOWS_(CHILD_PROCESS_TESTS_SKIP_THERE)"
+followups: []
+---
