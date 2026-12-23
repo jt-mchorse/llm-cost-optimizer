@@ -84,6 +84,7 @@ from scripts._io import (  # noqa: E402
     atomic_write_text,
     check_writable,
     resolve_out_stem,
+    standing_in_for_a_missing_stderr,
 )
 
 # ----------------------------------------------------------------------
@@ -1058,6 +1059,16 @@ WORKLOAD_SUFFIX = "_workload.json"
 
 
 def main(argv: list[str] | None = None) -> int:
+    # With stderr closed (`2>&-`) `sys.stderr` is `None`, and every `::error::`
+    # line in `_main`, and argparse's usage text, went to stdout instead (#398).
+    #
+    # A `with` in a plain function rather than a decorator: a decorated `main`
+    # is contextlib's wrapper, whose globals are not this module's (#384).
+    with standing_in_for_a_missing_stderr():
+        return _main(argv)
+
+
+def _main(argv: list[str] | None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--dry",

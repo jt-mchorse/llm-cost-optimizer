@@ -3635,3 +3635,40 @@ with the `anthropic` extra, on Python 3.11 and 3.12. The real-SDK half of
 the test does not run in CI, which is how this went unseen; it needs a
 run in a venv with the extra after an SDK bump. Not verified on Linux or
 on other SDK versions. PR #397.
+
+## 2026-12-23 — with stderr closed, the scripts drop their diagnostics instead of printing them to stdout (#398)
+
+When a script is started with descriptor 2 closed (`2>&-`), Python sets
+`sys.stderr` to `None`, and `print(..., file=None)` writes to stdout.
+Every `::error::` line in `scripts/bench_savings.py`,
+`scripts/tune_threshold.py` and `scripts/capture_demo.py`, and argparse's
+usage text for a mistyped flag, went to stdout in that mode. Measured on
+main with Python 3.11: `bench_savings.py --n 0` printed 0 bytes to
+stdout under `2>/dev/null` and 47 under `2>&-`; the other rows of the
+issue's table were 232, 106, 104 and 110 bytes. Exit codes did not
+change.
+
+`cost_optimizer/io_utils.py` now has
+`standing_in_for_a_missing_stderr()`, ported from llm-eval-harness and
+chunking-strategies-lab. While its block runs, a `sys.stderr` that is
+`None` is replaced by a stream that discards, and a closed descriptor 2
+is opened on the null device; both are put back when the block ends, so
+a program calling `main([...])` in process keeps its own settings. Each
+script's `main` runs its old body, now `_main`, inside that block. It is
+a `with` block rather than a decorator because an existing test requires
+`main` to be a function of its own module. After the change every one of
+those rows prints 0 bytes in both modes.
+
+The issue had not measured whether an output file ends up on descriptor
+2. It did: the temp file behind every bench and sweep artifact, the two
+files `capture_demo` copies, and `streamlit.log`. After the change only
+the null device is opened there. The `--launch-streamlit` child was not
+affected either way, because it is started with the log on both its
+stdout and stderr; the browser child used to inherit a closed
+descriptor 2 and now inherits the null device.
+
+The new test file has 35 tests and starts 36 child processes with
+descriptor 2 really closed; it takes about 5 seconds locally. With the
+five source files restored from main, 25 fail and the 10 controls pass.
+Suite: 2710 passed, 106 skipped on Python 3.11 and 3.12. Not verified on
+Linux before CI ran. PR #399.
