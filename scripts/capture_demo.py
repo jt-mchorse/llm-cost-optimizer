@@ -58,6 +58,13 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+# `python scripts/capture_demo.py` puts `scripts/`, not the repo root, on
+# `sys.path`; the two sibling scripts do the same before their own imports.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts._io import standing_in_for_a_missing_stderr  # noqa: E402
+
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "docs" / "demo-artifacts"
 
 # Stable filenames for the artifacts copied out of the bench's `--out`
@@ -350,6 +357,17 @@ def _wait_for_local_url(
 
 
 def main(argv: list[str] | None = None) -> int:
+    # With stderr closed (`2>&-`) `sys.stderr` is `None`, and `_fail`'s `::error::`
+    # line, the `[capture]` abort lines and argparse's usage text went to stdout
+    # instead (#398). The bench runs inside this block, so its lines are covered.
+    #
+    # A `with` in a plain function rather than a decorator: a decorated `main`
+    # is contextlib's wrapper, whose globals are not this module's (#384).
+    with standing_in_for_a_missing_stderr():
+        return _main(argv)
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(
         description="Deterministic 60-second demo capture orchestrator for llm-cost-optimizer."
     )

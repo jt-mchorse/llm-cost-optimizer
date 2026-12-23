@@ -15,9 +15,19 @@ import os
 from collections.abc import Collection
 from pathlib import Path
 
-from cost_optimizer.io_utils import atomic_write_text, check_writable
+from cost_optimizer.io_utils import (
+    atomic_write_text,
+    check_writable,
+    standing_in_for_a_missing_stderr,
+)
 
-__all__ = ["artifact_path", "atomic_write_text", "check_writable", "resolve_out_stem"]
+__all__ = [
+    "artifact_path",
+    "atomic_write_text",
+    "check_writable",
+    "resolve_out_stem",
+    "standing_in_for_a_missing_stderr",
+]
 
 
 def resolve_out_stem(raw: str, *, artifact_suffixes: Collection[str]) -> Path:
