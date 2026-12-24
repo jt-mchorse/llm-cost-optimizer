@@ -4122,3 +4122,24 @@ context_for_next_session:
   - "NOT_VERIFIED:_LINUX_BEFORE_CI_RAN_ON_THE_PR,_AND_WINDOWS_(CHILD_PROCESS_TESTS_SKIP_THERE)"
 followups: []
 ---
+
+---
+session: 2026-12-24T08:31Z
+issue: 400
+branch: session/2026-12-24-0824-issue-400
+focus: DASHBOARD_EXTRA_DECLARED_streamlit_1_36_BUT_THE_PAGE_PASSES_STRING_width_TO_st_dataframe_WHICH_NEEDS_1_49_FLOOR_RAISED_AND_LOCKED_TO_THE_CALLS_BY_AST
+phase: shipped
+delta:
+  files_changed: 2
+  tests_added: 14
+  suite: "2724 passed, 106 skipped on py3.11 and py3.12 (fresh macOS venvs, .[dev,dashboard], streamlit 1.69.0), before and after committing; 2695 passed, 127 skipped on py3.11 with .[dev] only; main e4b37ba is 2710; ruff check + format + mypy clean"
+decisions_made: []
+measured: "origin/main e4b37ba, py3.11 macOS, AppTest.from_file('dashboard/app.py') in one venv per streamlit: 1.36.0 and 1.48.1 TypeError 'str' object cannot be interpreted as an integer at the first table (1 exception, 0 dataframes, 1 subheader); 1.49.0 0 exceptions, 4 dataframes, 6 subheaders. At 1.49.0 an artifact with no router row and no cumulative series: 0 exceptions, 3 dataframes, 2 st.info; a missing file: 0 exceptions, 1 st.error. The 1.49.0 venv had pandas 2.3.3. Revert probe (pyproject.toml from origin/main, pycache cleared): 1 red / 13 green controls. New file runs in 0.06 s."
+context_for_next_session:
+  - "tests/test_dashboard_streamlit_floor.py_HOLDS_A_TABLE_MEASURED_STRING_WIDTH_{dataframe:_(1,_49)};_A_STRING_width=_ON_ANY_OTHER_st._ELEMENT_FAILS_UNTIL_ITS_MINIMUM_IS_MEASURED_AND_ADDED"
+  - "THAT_LOCK_READS_ONLY_A_PLAIN_streamlit>=X.Y;_AN_UPPER_BOUND_OR_~=_FAILS_IT_ON_PURPOSE,_EXTEND_THE_PARSER_FIRST"
+  - "THE_LOCK_DOES_NOT_SEE_A_NON_LITERAL_width,_A_CALL_THROUGH_A_CONTAINER_(col.dataframe),_OR_ANY_OTHER_KEYWORD_A_LATER_STREAMLIT_ADDED"
+  - "NOTHING_IN_CI_INSTALLS_THE_FLOOR_VERSION;_TO_RE_MEASURE:_A_VENV_WITH_streamlit==1.49.0_AND_AppTest.from_file,_SETTING_sys.argv_TO_REACH_THE_--json_BRANCHES"
+  - "NOT_VERIFIED:_LINUX_BEFORE_CI_RAN_ON_THE_PR,_STREAMLIT_RELEASES_BETWEEN_1.36.0_AND_1.48.1,_AND_THE_EXTRAS_pandas>=2.2_FLOOR_(NO_RUN_USED_PANDAS_2.2)"
+followups: []
+---
