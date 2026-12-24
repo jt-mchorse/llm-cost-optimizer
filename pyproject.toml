@@ -45,7 +45,11 @@ anthropic = ["anthropic>=0.39"]
 redis = ["redis>=5.0"]
 # Streamlit savings dashboard. Reads the JSON `scripts/bench_savings.py`
 # produces; nothing in the core package imports streamlit (D-011).
-dashboard = ["streamlit>=1.36", "pandas>=2.2"]
+# 1.49 is measured, not chosen (#400): `dashboard/app.py` passes
+# `width="stretch"` / `width="content"` to `st.dataframe`, which is a
+# TypeError on 1.36.0 and 1.48.1 and renders on 1.49.0.
+# tests/test_dashboard_streamlit_floor.py holds this floor to those calls.
+dashboard = ["streamlit>=1.49", "pandas>=2.2"]
 
 [project.urls]
 Repository = "https://github.com/jt-mchorse/llm-cost-optimizer"
