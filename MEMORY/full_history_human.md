@@ -3672,3 +3672,44 @@ descriptor 2 really closed; it takes about 5 seconds locally. With the
 five source files restored from main, 25 fail and the 10 controls pass.
 Suite: 2710 passed, 106 skipped on Python 3.11 and 3.12. Not verified on
 Linux before CI ran. PR #399.
+
+## 2026-12-24 — the dashboard extra's streamlit floor is one the page renders on (#400)
+
+`pyproject.toml` declared `streamlit>=1.36` for the `dashboard` extra,
+but `dashboard/app.py` passes `width="content"` and `width="stretch"` to
+`st.dataframe`, and streamlit only accepts a string there from 1.49. CI
+installs the newest streamlit, so nothing ran the declared floor. Someone
+who already had an older streamlit installed satisfied the range, was not
+upgraded by pip, and got a `TypeError` at the first table.
+
+Measured with `streamlit.testing.v1.AppTest.from_file("dashboard/app.py")`
+in one fresh Python 3.11 venv per version: 1.36.0 and 1.48.1 both raise
+`TypeError: 'str' object cannot be interpreted as an integer` with 0
+dataframes rendered; 1.49.0 renders with 0 exceptions, 4 dataframes and
+all six subheaders. 1.48.1 is the release immediately before 1.49.0. At
+1.49.0 the other branches were run too: an artifact with no router row
+and no cumulative series (0 exceptions, 3 dataframes, 2 info boxes) and a
+missing file (0 exceptions, 1 error box), so every `st.*` call in the
+file ran at the floor.
+
+The floor is now `streamlit>=1.49`. `dashboard/app.py` did not change;
+the alternative, `use_container_width=`, is deprecated in current
+streamlit. No README or docs sentence named the version, and no decision
+pinned 1.36.
+
+`tests/test_dashboard_streamlit_floor.py` (14 tests, 0.06 seconds) reads
+the floor from `pyproject.toml` and parses the page with `ast`, without
+importing streamlit. A string literal `width=` on `st.dataframe` fails
+while the floor is below 1.49, and a string `width=` on any other
+streamlit element fails until a measured minimum is added to the table
+in the test. It does not see a `width` that is not a literal, a call
+through a container such as `col.dataframe(...)`, or any other keyword a
+later streamlit added, and it does not render the page at the floor;
+that needs an install of the floor version, which is too slow for the
+suite.
+
+With `pyproject.toml` restored from main, 1 test fails and the 13
+controls pass. Suite: 2724 passed, 106 skipped on Python 3.11 and 3.12
+with `.[dev,dashboard]`; 2695 passed, 127 skipped with `.[dev]` only.
+Not verified on Linux before CI ran, on the releases between 1.36.0 and
+1.48.1, or against pandas 2.2. PR #401.
